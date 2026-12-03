@@ -34,14 +34,15 @@ router.get("/pot", async (req: Request, res: Response) => {
   }
 });
 
-const action = z.discriminatedUnion("action", [
+const actions = [
   z.object({ action: z.literal("deposit"), amountUsd: z.number().min(1).max(5000) }),
   z.object({ action: z.literal("withdraw"), amountUsd: z.number().min(0.01).max(100_000) }),
   z.object({ action: z.literal("limit"), maxPerOrderUsd: z.number().min(0.5).max(500) }),
   z.object({ action: z.literal("create"), title: z.string().trim().min(3).max(80), endsAt: z.string(), seedUsd: z.number().min(5).max(2000), settle: z.literal("owner"), legs: z.array(z.string().trim().min(1).max(32)).min(1).max(4) }),
   z.object({ action: z.literal("create"), title: z.string().trim().min(3).max(80), endsAt: z.string(), seedUsd: z.number().min(5).max(2000), settle: z.literal("price"), asset: z.enum(["BTC", "SOL"]), line: z.number().positive(), above: z.boolean() }),
   z.object({ action: z.literal("settle"), marketId: z.string(), yes: z.boolean() }),
-]);
+] as const;
+const action = z.union(actions);
 
 /** Builds what the owner signs. */
 router.post("/pot/prepare", async (req: Request, res: Response) => {
@@ -49,7 +50,7 @@ router.post("/pot/prepare", async (req: Request, res: Response) => {
     const b = z.object({ businessId: z.string().min(3), businessName: z.string().min(1).max(80), owner: address, body: z.unknown() }).parse(req.body);
     // Two "create" shapes share a tag: pick by "settle".
     const raw = b.body as any;
-    const parsed = raw?.action === "create" ? (raw.settle === "price" ? action.options[4] : action.options[3]).parse(raw) : action.parse(raw);
+    const parsed = raw?.action === "create" ? (raw.settle === "price" ? actions[4] : actions[3]).parse(raw) : action.parse(raw);
     res.json(await preparePot(b.businessId, b.businessName, b.owner, parsed as any));
   } catch (e) {
     fail(res, e, "Couldn't prepare that.");
