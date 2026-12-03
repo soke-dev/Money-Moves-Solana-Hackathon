@@ -153,12 +153,12 @@ export default function Cover() {
               style={[s.coin, { backgroundColor: colors.card, borderColor: on ? colors.primary : "transparent" }]}
             >
               <View style={s.coinTop}>
-                <TokenLogo symbol={coin} size={36} />
+                <TokenLogo symbol={coin} size={30} />
+                <Text style={[s.coinName, { color: colors.foreground }]}>{coin}</Text>
                 <View style={[s.tick, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : "transparent" }]}>
                   {on ? <Feather name="check" size={12} color={colors.primaryForeground} /> : null}
                 </View>
               </View>
-              <Text style={[s.coinName, { color: colors.foreground }]}>{coin}</Text>
               <Text style={[s.coinLine, { color: colors.mutedForeground }]}>Below $0.97 by {shortDate(e.endsAt)}</Text>
               <View style={s.coinOdds}>
                 <Text style={[s.coinPct, { color: colors.foreground }]}>{pct(l.yes)}</Text>
@@ -232,10 +232,10 @@ const s = StyleSheet.create({
 
   coins: { flexDirection: "row", gap: 12 },
   coin: { flex: 1, minWidth: 0, borderRadius: 22, padding: 16, borderWidth: 1.5 },
-  coinTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  coinName: { fontSize: 20, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.5, marginTop: 12 },
-  coinLine: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  coinTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tick: { marginLeft: "auto", width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  coinName: { fontSize: 18, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.4 },
+  coinLine: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 12 },
   coinOdds: { flexDirection: "row", alignItems: "baseline", gap: 5, marginTop: 14 },
   coinPct: { fontSize: 18, fontFamily: "Inter_800ExtraBold" },
   coinPctK: { fontSize: 12, fontFamily: "Inter_500Medium" },
