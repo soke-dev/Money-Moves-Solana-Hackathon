@@ -61,12 +61,28 @@ type Prepared = { prepId: string; signingMessage: string };
 
 const errorOf = (e: any) => e?.response?.data?.error || e?.message || "Something went wrong. Please try again.";
 
+/**
+ * Real progress for the wait screen: 0 setting up, 1 signing with your key,
+ * 2 confirming on Solana, 3 done. Each fires only when that step starts.
+ */
+let stepListener: ((step: number) => void) | null = null;
+export function onIfStep(fn: (step: number) => void): () => void {
+  stepListener = fn;
+  return () => {
+    if (stepListener === fn) stepListener = null;
+  };
+}
+
 /** Signs a prepared step with the person's Solana key and submits it. */
 export async function run(prepare: () => Promise<Prepared>): Promise<string> {
   try {
+    stepListener?.(0);
     const prep = await prepare();
+    stepListener?.(1);
     const { signature, publicKey } = await signSolanaTransaction(prep.signingMessage);
+    stepListener?.(2);
     const r = await api.post("/moves-if/submit", { prepId: prep.prepId, signature, publicKey });
+    stepListener?.(3);
     return r.data.signature as string;
   } catch (e) {
     throw new Error(errorOf(e));
@@ -103,7 +119,7 @@ export const movesIf = {
     run(() => post(`/rewards/${id}/${action}`, { toRecipient })),
 };
 
-/** Whether the If button shows at all. Shut by default. */
+/** Whether Moves If shows at all (the Finance tile). Shut by default. */
 export function useMovesIfOpen(): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -122,19 +138,22 @@ export const pct = (p: number | null) => (p == null ? "" : `${Math.round(p * 100
 export function statusLabel(st: string): string {
   return (
     {
-      INVITED: "Waiting to join",
-      ACTIVE: "Live",
+      INVITED: "Waiting for them",
+      ACTIVE: "In play",
       SETTLED: "Settled",
       REFUNDED: "Refunded",
-      DECLINED: "Declined",
-      OPEN: "Open",
-      CLAIMED: "Claimed",
-      DISPUTED: "Disputed",
+      DECLINED: "Turned down",
+      OPEN: "In play",
+      CLAIMED: "Marked done",
+      DISPUTED: "With the referee",
       PAID: "Paid",
-      WON: "Won",
-      LOST: "Lost",
-      CASHED: "Cashed out",
+      WON: "You called it",
+      LOST: "Didn’t land",
+      CASHED: "Sold early",
       COLLECTED: "Collected",
     } as Record<string, string>
   )[st] ?? st;
 }
+
+/** Finished states, for splitting "In play" from "Finished". */
+export const isFinished = (st: string) => ["SETTLED", "REFUNDED", "DECLINED", "PAID", "LOST", "CASHED", "COLLECTED"].includes(st);

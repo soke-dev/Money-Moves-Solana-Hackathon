@@ -1,19 +1,25 @@
+/**
+ * Back a call: a side on a match or a price (a pm-AMM market, sold back any
+ * time), or a call between friends (a bet vault with a referee).
+ */
 import React, { useEffect, useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
-import { Button, C, Card, Chip, Field, Notice, Rise, Row, Screen, TestMoneyTag, s } from "@/components/if/ui";
+import { Text, View } from "react-native";
+import { useColors } from "@/hooks/useColors";
+import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
+import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, useIfFlow } from "@/components/if/ui";
 import { IfEvent, money, movesIf, pct } from "@/services/moves-if";
 
 const WHEN = [
-  { k: "1h", label: "1 hour", ms: 3600e3 },
-  { k: "1d", label: "Tomorrow", ms: 24 * 3600e3 },
-  { k: "3d", label: "3 days", ms: 3 * 24 * 3600e3 },
-  { k: "1w", label: "1 week", ms: 7 * 24 * 3600e3 },
+  { id: "1h", label: "In an hour", ms: 3600e3 },
+  { id: "1d", label: "Tomorrow", ms: 24 * 3600e3 },
+  { id: "3d", label: "In 3 days", ms: 3 * 24 * 3600e3 },
+  { id: "1w", label: "In a week", ms: 7 * 24 * 3600e3 },
 ];
+const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function NewBet() {
-  const router = useRouter();
+  const colors = useColors();
+  const flow = useIfFlow();
   const [mode, setMode] = useState<"PUBLIC" | "PERSONAL">("PUBLIC");
   const [events, setEvents] = useState<IfEvent[] | null>(null);
   const [leg, setLeg] = useState<string | null>(null);
@@ -21,125 +27,141 @@ export default function NewBet() {
   const [referee, setReferee] = useState("");
   const [condition, setCondition] = useState("");
   const [stake, setStake] = useState("20");
-  const [when, setWhen] = useState("1d");
+  const [by, setBy] = useState("1d");
   const [quote, setQuote] = useState<{ price: number; winsUsd: number } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [slideKey, setSlideKey] = useState(0);
 
   useEffect(() => {
-    movesIf.events().then(setEvents).catch(() => setEvents([]));
+    movesIf
+      .events()
+      .then((e) => setEvents(e.filter((x) => x.category !== "PEG")))
+      .catch(() => setEvents([]));
   }, []);
 
-  const stakeNum = Number(stake) || 0;
+  const amt = Number(stake) || 0;
   useEffect(() => {
     setQuote(null);
-    if (mode !== "PUBLIC" || !leg || stakeNum < 1) return;
-    const t = setTimeout(() => movesIf.quote(leg, "yes", stakeNum).then(setQuote).catch(() => setQuote(null)), 300);
+    if (mode !== "PUBLIC" || !leg || amt < 1) return;
+    const t = setTimeout(() => movesIf.quote(leg, "yes", amt).then(setQuote).catch(() => setQuote(null)), 300);
     return () => clearTimeout(t);
-  }, [leg, stakeNum, mode]);
+  }, [leg, amt, mode]);
 
-  const legInfo = useMemo(() => {
+  const picked = useMemo(() => {
     for (const e of events ?? []) for (const l of e.legs) if (l.marketId === leg) return { e, l };
     return null;
   }, [events, leg]);
 
-  const ready =
-    stakeNum >= 1 && opponent.trim().length > 1 && (mode === "PUBLIC" ? !!leg : condition.trim().length >= 3);
+  const ready = amt >= 1 && opponent.length > 1 && (mode === "PUBLIC" ? !!leg : condition.trim().length >= 3);
+  const them = opponent ? `@${opponent}` : "Your friend";
 
-  const place = async () => {
-    setErr(null);
-    setBusy(true);
-    try {
-      if (mode === "PUBLIC") await movesIf.publicBet(leg!, opponent.trim(), stakeNum);
-      else {
-        const ms = WHEN.find((w) => w.k === when)!.ms;
-        await movesIf.personalBet({ opponent: opponent.trim(), referee: referee.trim() || undefined, condition: condition.trim(), stake: stakeNum, deadline: new Date(Date.now() + ms) });
-      }
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace("/if" as any);
-    } catch (e: any) {
-      setErr(e.message);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally {
-      setBusy(false);
+  if (flow.view) return <>{flow.view}</>;
+
+  const place = () => {
+    if (!ready) return;
+    if (mode === "PUBLIC") {
+      void flow.start({
+        amount: amt,
+        to: `${picked?.l.label}`,
+        dest: { label: "The market", icon: "ball" },
+        action: () => movesIf.publicBet(leg!, opponent, amt),
+        headline: "Call placed",
+        sub: `${picked?.e.title}: ${picked?.l.label}`,
+        rows: [
+          { icon: "person-outline", label: "Against", value: them },
+          { icon: "trending-up-outline", label: "If you’re right", value: quote ? money(quote.winsUsd) : "At market odds" },
+        ],
+      });
+    } else {
+      const ms = WHEN.find((w) => w.id === by)!.ms;
+      void flow.start({
+        amount: amt,
+        to: them,
+        dest: { label: "Locked pot", icon: "key" },
+        action: () => movesIf.personalBet({ opponent, referee: referee || undefined, condition: condition.trim(), stake: amt, deadline: new Date(Date.now() + ms) }),
+        headline: "Call sent",
+        sub: `${them} has until it starts to match your ${money(amt)}`,
+        rows: [{ icon: "chatbubble-outline", label: "The call", value: condition.trim() }, ...(referee ? [{ icon: "shield-checkmark-outline" as const, label: "Referee", value: `@${referee}` }] : [])],
+      });
     }
+    setSlideKey((k) => k + 1);
   };
 
   return (
-    <Screen title="Bet">
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 140, gap: 14 }} keyboardShouldPersistTaps="handled">
-        <TestMoneyTag />
+    <IfScreen
+      eyebrow="BACK A CALL"
+      title={mode === "PUBLIC" ? "Pick your side" : "Settle it with a friend"}
+      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" ? "Pick a side and who you’re against" : "Write the call and who you’re against"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
+    >
+      <Segment
+        options={[
+          { id: "PUBLIC", label: "Match or price" },
+          { id: "PERSONAL", label: "Between friends" },
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
+
+      {mode === "PUBLIC" ? (
+        <>
+          {events == null ? <Body style={{ marginTop: 20 }}>Finding open calls…</Body> : null}
+          {events && events.length === 0 ? <Body style={{ marginTop: 20 }}>Nothing open right now. New matches and price calls land here.</Body> : null}
+          {(events ?? []).map((e, i) => (
+            <Rise i={i} key={e.eventKey}>
+              <Label right={<Text style={{ color: colors.mutedForeground, fontSize: 11.5, fontFamily: "Inter_500Medium" }}>{when(e.endsAt)}</Text>}>{e.title.toUpperCase()}</Label>
+              <Group>
+                {e.legs.map((l) => (
+                  <ListRow key={l.marketId} title={l.label} selected={leg === l.marketId} onPress={() => setLeg(l.marketId)} right={pct(l.yes)} rightSub="chance">
+                    <OddsBar p={l.yes} />
+                  </ListRow>
+                ))}
+              </Group>
+              <Text style={{ color: colors.mutedForeground, fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 8, paddingHorizontal: 4 }}>Settles from {e.source}</Text>
+            </Rise>
+          ))}
+        </>
+      ) : (
+        <>
+          <Label>THE CALL</Label>
+          <Group>
+            <FieldRow label="WHAT HAPPENS" placeholder="Tolu delivers the logo by Friday" value={condition} onChangeText={setCondition} maxLength={140} multiline />
+            <FieldRow label="REFEREE, IF YOU DISAGREE (OPTIONAL)" handle placeholder="ada" value={referee} onChangeText={setReferee} />
+          </Group>
+          <Label>DECIDED BY</Label>
+          <Pills options={WHEN} value={by} onChange={setBy} />
+        </>
+      )}
+
+      <Label>AGAINST</Label>
+      <Group>
+        <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={opponent} onChangeText={setOpponent} />
+      </Group>
+
+      <Label>{mode === "PUBLIC" ? "YOU PUT IN" : "EACH OF YOU PUTS IN"}</Label>
+      <AmountInput value={stake} onChange={setStake} presets={[5, 10, 20, 50]} caption="TEST USDC" />
+
+      {mode === "PUBLIC" && picked ? (
         <Rise>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Chip label="Match or price" sub="cash out any time" on={mode === "PUBLIC"} onPress={() => setMode("PUBLIC")} />
-            <Chip label="Anything else" sub="with a referee" on={mode === "PERSONAL"} onPress={() => setMode("PERSONAL")} />
-          </View>
+          <Group style={{ marginTop: 14 }}>
+            <Stat k="Your side" v={picked.l.label} />
+            <Stat k="Chance now" v={pct(quote?.price ?? picked.l.yes)} />
+            <Stat k="If you’re right" v={quote ? money(quote.winsUsd) : "…"} strong />
+          </Group>
+          <Note text={`${them} takes the other side at today’s odds. Either of you can sell your side before it ends.`} />
         </Rise>
+      ) : null}
 
-        {mode === "PUBLIC" ? (
-          <>
-            <Text style={s.label}>PICK YOUR SIDE</Text>
-            {events == null ? <Text style={s.body}>Loading markets…</Text> : null}
-            {events && events.length === 0 ? <Text style={s.body}>No open markets right now.</Text> : null}
-            {(events ?? []).filter((e) => e.category !== "PEG").map((e, i) => (
-              <Rise i={i} key={e.eventKey}>
-                <Card style={{ gap: 10 }}>
-                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                    <Text style={{ color: C.text, fontSize: 15, fontFamily: "Inter_700Bold", flex: 1 }}>{e.title}</Text>
-                    <Text style={[s.body, { fontSize: 12 }]}>{new Date(e.endsAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</Text>
-                  </View>
-                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                    {e.legs.map((l) => (
-                      <View key={l.marketId} style={{ flexBasis: "30%", flexGrow: 1 }}>
-                        <Chip label={l.label} sub={pct(l.yes)} on={leg === l.marketId} onPress={() => setLeg(l.marketId)} />
-                      </View>
-                    ))}
-                  </View>
-                  <Text style={[s.body, { fontSize: 12 }]}>Settled from: {e.source}</Text>
-                </Card>
-              </Rise>
-            ))}
-          </>
-        ) : (
-          <>
-            <Field label="What's the bet?" placeholder="Tolu delivers the logo by Friday" value={condition} onChangeText={setCondition} maxLength={140} />
-            <Text style={s.label}>DECIDE BY</Text>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {WHEN.map((w) => (
-                <Chip key={w.k} label={w.label} on={when === w.k} onPress={() => setWhen(w.k)} />
-              ))}
-            </View>
-            <Field label="Referee (optional)" placeholder="@ada" autoCapitalize="none" value={referee} onChangeText={setReferee} />
-          </>
-        )}
-
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1.3 }}>
-            <Field label="Against" placeholder="@tolu" autoCapitalize="none" value={opponent} onChangeText={setOpponent} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field label={mode === "PUBLIC" ? "You put in ($)" : "Each puts in ($)"} keyboardType="decimal-pad" value={stake} onChangeText={setStake} />
-          </View>
-        </View>
-
-        {mode === "PUBLIC" && legInfo ? (
-          <Card>
-            <Row k="Your side" v={legInfo.l.label} />
-            <Row k="Odds now" v={pct(quote?.price ?? legInfo.l.yes)} />
-            <Row k="If you're right" v={quote ? money(quote.winsUsd) : "…"} strong />
-            <Text style={[s.body, { fontSize: 12.5, marginTop: 8 }]}>
-              {opponent.trim() || "They"} takes the other side at today’s odds. Either of you can cash out before it ends.
-            </Text>
-          </Card>
-        ) : null}
-        {mode === "PERSONAL" ? (
-          <Notice text="You both agree on the winner, or your referee decides. If nobody decides, you both get your money back." />
-        ) : null}
-        {err ? <Notice tone="error" text={err} /> : null}
-      </ScrollView>
-      <View style={{ position: "absolute", left: 18, right: 18, bottom: 28 }}>
-        <Button label={busy ? "Placing…" : `Bet ${money(stakeNum)}`} onPress={place} busy={busy} disabled={!ready} icon="zap" />
-      </View>
-    </Screen>
+      {mode === "PERSONAL" ? (
+        <>
+          <Label>HOW IT SETTLES</Label>
+          <Steps
+            steps={[
+              { title: `${them} matches your ${money(amt)}`, sub: "Both stakes lock on chain. Nobody can touch them." },
+              { title: "You both say who won", sub: "Agree, and the winner gets it all." },
+              { title: referee ? `Disagree, and @${referee} decides` : "Disagree, and nobody wins it", sub: referee ? "The referee only picks a winner. They can’t move the money." : "If no one decides, you each get your stake back." },
+            ]}
+          />
+        </>
+      ) : null}
+    </IfScreen>
   );
 }

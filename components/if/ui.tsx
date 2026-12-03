@@ -1,174 +1,637 @@
-/** Shared look for Moves If screens: dark, lime, Inter, floating cards. */
-import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from "react-native";
+/**
+ * The Moves If look: the app's own theme (light and dark), in the Finance
+ * tab's clothes. A faint dot field behind the header, monospaced small print,
+ * oversized vector art clipped by the tiles, grouped lists with hairlines
+ * instead of a box around every field, and money steps through the app's own
+ * payment flow (slide, the route while it goes through, the result).
+ */
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TextInputProps,
+  View,
+  ViewStyle,
+  RefreshControl,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
+import Svg, { Circle, Path, Line, Rect, G } from "react-native-svg";
+import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import { useColors } from "@/hooks/useColors";
+import { useTheme } from "@/context/ThemeContext";
+import { PaymentRoute, RouteIcon } from "@/components/flow/PaymentRoute";
+import { ResultView } from "@/components/flow/ResultView";
+import { onIfStep } from "@/services/moves-if";
 
-export const C = {
-  bg: "#0a0a0a",
-  card: "#141414",
-  line: "#242424",
-  field: "#151515",
-  text: "#ffffff",
-  dim: "#8a8a8a",
-  soft: "#cfcfcf",
-  lime: "#81FB02",
-  limeBg: "#14200a",
-  red: "#ef4444",
-};
+export const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 
-export function Screen({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
+// ── screen ───────────────────────────────────────────────────────────────────
+
+/** The dot field and two arcs the Finance tab has, behind the header. */
+export function DotField({ height = 300 }: { height?: number }) {
+  const colors = useColors();
   return (
-    <View style={[s.screen, { paddingTop: insets.top + 6 }]}>
-      <View style={s.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={s.back} hitSlop={8}>
-          <Feather name="chevron-left" size={24} color={C.text} />
-        </Pressable>
-        <Text style={s.title}>{title}</Text>
-        <View style={{ flex: 1 }} />
-        {right}
-      </View>
-      {children}
+    <View style={[st.pattern, { height }]} pointerEvents="none">
+      <Svg width="100%" height="100%" viewBox="0 0 390 300" preserveAspectRatio="xMidYMin slice">
+        {Array.from({ length: 8 }).map((_, r) =>
+          Array.from({ length: 12 }).map((__, c) => (
+            <Circle key={r + "-" + c} cx={10 + c * 34} cy={14 + r * 34} r={1.3} fill={colors.primary} opacity={0.15 - r * 0.018} />
+          )),
+        )}
+        <Path d="M-20 240 C 80 240, 120 130, 220 110 S 360 50, 420 10" stroke={colors.primary} strokeWidth={1.1} fill="none" opacity={0.18} />
+      </Svg>
     </View>
   );
 }
 
-/** Every Moves If screen says plainly that this is test money. */
-export function TestMoneyTag() {
+export function IfScreen({
+  eyebrow,
+  title,
+  children,
+  footer,
+  onRefresh,
+  right,
+}: {
+  eyebrow?: string;
+  title: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  onRefresh?: () => void;
+  right?: React.ReactNode;
+}) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
   return (
-    <View style={s.tag}>
-      <View style={s.tagDot} />
-      <Text style={s.tagText}>Devnet · test money</Text>
+    <View style={[st.root, { backgroundColor: colors.background }]}>
+      <DotField height={insets.top + 260} />
+      <View style={[st.head, { paddingTop: insets.top + 8 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} hitSlop={8} style={[st.back, { backgroundColor: colors.card }]}>
+          <Feather name="chevron-left" size={20} color={colors.foreground} />
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        {right}
+      </View>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: footer ? 150 + insets.bottom : 48 + insets.bottom }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}
+      >
+        <Rise>
+          {eyebrow ? <Text style={[st.eyebrow, { color: colors.primary }]}>{eyebrow}</Text> : null}
+          <Text style={[st.title, { color: colors.foreground }]}>{title}</Text>
+        </Rise>
+        {children}
+      </ScrollView>
+      {footer ? (
+        <View style={[st.footer, { paddingBottom: insets.bottom + 14 }]} pointerEvents="box-none">
+          <LinearGradient colors={[colors.background + "00", colors.background, colors.background]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          {footer}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 export function Rise({ i = 0, children, style }: { i?: number; children: React.ReactNode; style?: ViewStyle }) {
   return (
-    <Animated.View entering={FadeInDown.delay(i * 70).duration(420)} style={style}>
+    <Animated.View entering={FadeInDown.delay(i * 60).duration(380)} style={style}>
       {children}
     </Animated.View>
   );
 }
 
-export function Card({ children, style, onPress }: { children: React.ReactNode; style?: ViewStyle; onPress?: () => void }) {
-  if (onPress)
-    return (
-      <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85 }]}>
-        {children}
-      </Pressable>
-    );
-  return <View style={[s.card, style]}>{children}</View>;
+/** Practice money, said plainly on every screen. */
+export function PracticeTag() {
+  const colors = useColors();
+  return (
+    <View style={[st.tag, { borderColor: colors.warning + "55" }]}>
+      <View style={[st.tagDot, { backgroundColor: colors.warning }]} />
+      <Text style={[st.tagText, { color: colors.warning }]}>PRACTICE MONEY · SOLANA DEVNET</Text>
+    </View>
+  );
 }
 
-export function Button({
-  label,
+export function Label({ children, right, style }: { children: string; right?: React.ReactNode; style?: ViewStyle }) {
+  const colors = useColors();
+  return (
+    <View style={[st.labelRow, style]}>
+      <Text style={[st.label, { color: colors.mutedForeground }]}>{children}</Text>
+      {right}
+    </View>
+  );
+}
+
+export function Body({ children, style }: { children: React.ReactNode; style?: any }) {
+  const colors = useColors();
+  return <Text style={[st.body, { color: colors.mutedForeground }, style]}>{children}</Text>;
+}
+
+// ── grouped lists ─────────────────────────────────────────────────────────────
+
+/** Rows on one card, divided by hairlines. */
+export function Group({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+  const colors = useColors();
+  const items = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={[st.group, { backgroundColor: colors.card }, style]}>
+      {items.map((c, i) => (
+        <View key={i} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : undefined}>
+          {c}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ListRow({
+  title,
+  sub,
+  right,
+  rightSub,
+  rightTone,
   onPress,
-  kind = "primary",
-  busy,
-  disabled,
+  selected,
   icon,
+  children,
 }: {
-  label: string;
-  onPress: () => void;
-  kind?: "primary" | "ghost" | "danger";
-  busy?: boolean;
-  disabled?: boolean;
+  title: string;
+  sub?: string;
+  right?: string;
+  rightSub?: string;
+  rightTone?: "good" | "muted" | "warn";
+  onPress?: () => void;
+  selected?: boolean;
   icon?: keyof typeof Feather.glyphMap;
+  children?: React.ReactNode;
 }) {
-  const primary = kind === "primary";
+  const colors = useColors();
+  const tone = rightTone === "good" ? colors.primary : rightTone === "warn" ? colors.warning : colors.mutedForeground;
+  const inner = (
+    <View style={st.row}>
+      {selected !== undefined ? (
+        <View style={[st.radio, { borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : "transparent" }]}>
+          {selected ? <Feather name="check" size={12} color={colors.primaryForeground} /> : null}
+        </View>
+      ) : icon ? (
+        <Feather name={icon} size={19} color={colors.primary} style={{ width: 22 }} />
+      ) : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[st.rowTitle, { color: colors.foreground }]} numberOfLines={2}>
+          {title}
+        </Text>
+        {sub ? (
+          <Text style={[st.rowSub, { color: colors.mutedForeground }]} numberOfLines={2}>
+            {sub}
+          </Text>
+        ) : null}
+        {children}
+      </View>
+      {right || rightSub ? (
+        <View style={{ alignItems: "flex-end" }}>
+          {right ? <Text style={[st.rowRight, { color: colors.foreground }]}>{right}</Text> : null}
+          {rightSub ? <Text style={[st.rowRightSub, { color: tone }]}>{rightSub}</Text> : null}
+        </View>
+      ) : onPress ? (
+        <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+      ) : null}
+    </View>
+  );
+  if (!onPress) return inner;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={selected !== undefined ? { selected } : undefined} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+      {inner}
+    </Pressable>
+  );
+}
+
+/** The chance of a side, as a thin bar. */
+export function OddsBar({ p }: { p: number | null }) {
+  const colors = useColors();
+  return (
+    <View style={[st.bar, { backgroundColor: colors.muted }]}>
+      <View style={{ width: `${Math.max(3, Math.min(100, Math.round((p ?? 0) * 100)))}%`, height: "100%", borderRadius: 2, backgroundColor: colors.primary }} />
+    </View>
+  );
+}
+
+/** Key and value, in a group. */
+export function Stat({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={st.stat}>
+      <Text style={[st.statK, { color: colors.mutedForeground }]}>{k}</Text>
+      <Text style={[st.statV, { color: strong ? colors.primary : colors.foreground }, strong && { fontFamily: "Inter_800ExtraBold" }]} numberOfLines={2}>
+        {v}
+      </Text>
+    </View>
+  );
+}
+
+// ── inputs ────────────────────────────────────────────────────────────────────
+
+export function Segment<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T; onChange: (t: T) => void }) {
+  const colors = useColors();
+  return (
+    <View style={[st.seg, { backgroundColor: colors.card }]}>
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <Pressable key={o.id} onPress={() => onChange(o.id)} accessibilityRole="button" accessibilityState={{ selected: on }} style={[st.segItem, on && { backgroundColor: colors.foreground }]}>
+            <Text style={[st.segText, { color: on ? colors.background : colors.mutedForeground }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Pills<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T | null; onChange: (t: T) => void }) {
+  const colors = useColors();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <Pressable
+            key={o.id}
+            onPress={() => onChange(o.id)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            style={[st.pill, { backgroundColor: on ? colors.primary : colors.card }]}
+          >
+            <Text style={[st.pillText, { color: on ? colors.primaryForeground : colors.foreground }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** The amount, large, with quick picks under it. */
+export function AmountInput({ value, onChange, presets, caption }: { value: string; onChange: (v: string) => void; presets: number[]; caption?: string }) {
+  const colors = useColors();
+  return (
+    <View style={[st.amountWrap, { backgroundColor: colors.card }]}>
+      <View style={st.amountRow}>
+        <Text style={[st.amountSign, { color: colors.mutedForeground }]}>$</Text>
+        <TextInput
+          value={value}
+          onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, ""))}
+          keyboardType="decimal-pad"
+          style={[st.amount, { color: colors.foreground }]}
+          placeholder="0"
+          placeholderTextColor={colors.mutedForeground}
+          maxLength={7}
+          accessibilityLabel="Amount in dollars"
+        />
+      </View>
+      {caption ? <Text style={[st.amountCaption, { color: colors.mutedForeground }]}>{caption}</Text> : null}
+      <View style={st.presets}>
+        {presets.map((p) => {
+          const on = Number(value) === p;
+          return (
+            <Pressable key={p} onPress={() => onChange(String(p))} style={[st.preset, { backgroundColor: on ? colors.foreground : colors.background }]}>
+              <Text style={[st.presetText, { color: on ? colors.background : colors.foreground }]}>${p}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** A field inside a group row: a small label over the input, "@" for usernames. */
+export function FieldRow({ label, handle, ...p }: TextInputProps & { label: string; handle?: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={st.fieldRow}>
+      <Text style={[st.fieldLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {handle ? <Text style={[st.fieldAt, { color: colors.mutedForeground }]}>@</Text> : null}
+        <TextInput
+          placeholderTextColor={colors.mutedForeground + "99"}
+          autoCapitalize={handle ? "none" : p.autoCapitalize}
+          autoCorrect={!handle}
+          style={[st.fieldInput, { color: colors.foreground }]}
+          {...p}
+          value={handle ? String(p.value ?? "").replace(/^@/, "") : p.value}
+          onChangeText={(t) => p.onChangeText?.(handle ? t.replace(/^@/, "").trim() : t)}
+        />
+      </View>
+    </View>
+  );
+}
+
+// ── buttons and notes ─────────────────────────────────────────────────────────
+
+export function Button({ label, onPress, kind = "primary", busy, disabled, icon }: { label: string; onPress: () => void; kind?: "primary" | "quiet" | "danger"; busy?: boolean; disabled?: boolean; icon?: keyof typeof Feather.glyphMap }) {
+  const colors = useColors();
+  const bg = kind === "primary" ? colors.primary : colors.card;
+  const fg = kind === "primary" ? colors.primaryForeground : kind === "danger" ? colors.destructive : colors.foreground;
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={busy || disabled}
-      style={({ pressed }) => [
-        s.btn,
-        primary ? s.btnPrimary : s.btnGhost,
-        kind === "danger" && { borderColor: "#5a1d1d" },
-        (disabled || busy) && { opacity: 0.5 },
-        pressed && { transform: [{ scale: 0.98 }] },
-      ]}
+      style={({ pressed }) => [st.btn, { backgroundColor: bg }, (disabled || busy) && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.985 }] }]}
     >
-      {busy ? (
-        <ActivityIndicator color={primary ? C.bg : C.text} />
+      {icon ? <Feather name={icon} size={17} color={fg} /> : null}
+      <Text style={[st.btnText, { color: fg }]}>{busy ? "One moment…" : label}</Text>
+    </Pressable>
+  );
+}
+
+export function Note({ text, tone = "info", icon }: { text: string; tone?: "info" | "error" | "good"; icon?: keyof typeof Feather.glyphMap }) {
+  const colors = useColors();
+  const c = tone === "error" ? colors.destructive : tone === "good" ? colors.primary : colors.mutedForeground;
+  return (
+    <View style={st.note}>
+      <Feather name={icon ?? (tone === "error" ? "alert-circle" : tone === "good" ? "check-circle" : "info")} size={15} color={c} style={{ marginTop: 2 }} />
+      <Text style={[st.noteText, { color: tone === "info" ? colors.mutedForeground : c }]}>{text}</Text>
+    </View>
+  );
+}
+
+/** How something plays out, as numbered steps on a line. */
+export function Steps({ steps }: { steps: { title: string; sub?: string }[] }) {
+  const colors = useColors();
+  return (
+    <View style={{ paddingHorizontal: 4 }}>
+      {steps.map((s, i) => (
+        <View key={i} style={{ flexDirection: "row", gap: 14 }}>
+          <View style={{ alignItems: "center", width: 22 }}>
+            <View style={[st.stepDot, { borderColor: colors.primary }]}>
+              <Text style={[st.stepNum, { color: colors.primary }]}>{i + 1}</Text>
+            </View>
+            {i < steps.length - 1 ? <View style={[st.stepLine, { backgroundColor: colors.border }]} /> : null}
+          </View>
+          <View style={{ flex: 1, paddingBottom: i < steps.length - 1 ? 16 : 0 }}>
+            <Text style={[st.stepTitle, { color: colors.foreground }]}>{s.title}</Text>
+            {s.sub ? <Text style={[st.stepSub, { color: colors.mutedForeground }]}>{s.sub}</Text> : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// ── art ───────────────────────────────────────────────────────────────────────
+
+/**
+ * Line art for each kind, drawn in the theme's green: two sides of a call, a
+ * flag at the top of a climb, a shield over a price that dips toward a line.
+ * Sized large and clipped by its tile, so it reads as texture.
+ */
+export function Art({ kind, size = 120, opacity = 1 }: { kind: "call" | "reward" | "cover" | "if"; size?: number; opacity?: number }) {
+  const colors = useColors();
+  const c = colors.primary;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 120 120" opacity={opacity}>
+      {kind === "call" ? (
+        <G stroke={c} strokeWidth={3} fill="none" strokeLinecap="round">
+          <Circle cx={46} cy={60} r={30} />
+          <Circle cx={74} cy={60} r={30} />
+          <Path d="M60 34 A30 30 0 0 1 60 86 A30 30 0 0 1 60 34" fill={c} fillOpacity={0.35} stroke="none" />
+          <Path d="M28 100 L92 100" strokeDasharray="2 6" />
+        </G>
+      ) : kind === "reward" ? (
+        <G stroke={c} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M10 100 C 34 96, 44 70, 66 64 S 96 40, 110 30" />
+          <Line x1={86} y1={46} x2={86} y2={12} />
+          <Path d="M86 12 L108 19 L86 26 Z" fill={c} fillOpacity={0.4} />
+          <Circle cx={36} cy={80} r={9} />
+          <Path d="M36 75 L36 85 M33 77.5 Q36 75 39 77.5" />
+        </G>
+      ) : kind === "cover" ? (
+        <G stroke={c} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M60 12 L98 26 L98 58 C 98 82, 80 98, 60 108 C 40 98, 22 82, 22 58 L22 26 Z" />
+          <Path d="M34 56 L46 52 L56 60 L66 50 L74 66 L86 70" />
+          <Line x1={30} y1={78} x2={90} y2={78} strokeDasharray="3 5" />
+        </G>
       ) : (
-        <>
-          {icon ? <Feather name={icon} size={18} color={primary ? C.bg : C.text} style={{ marginRight: 8 }} /> : null}
-          <Text style={[s.btnText, { color: primary ? C.bg : kind === "danger" ? "#ff8a8a" : C.text }]}>{label}</Text>
-        </>
+        <G stroke={c} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Rect x={18} y={30} width={84} height={60} rx={14} />
+          <Path d="M38 74 L52 58 L64 66 L84 44" />
+          <Circle cx={84} cy={44} r={5} fill={c} />
+        </G>
+      )}
+    </Svg>
+  );
+}
+
+/** A tile in the Finance tab's style: status in small print, a big title, art clipped at the corner. */
+export function Tile({ kind, status, title, sub, onPress, lit, height = 148 }: { kind: "call" | "reward" | "cover" | "if"; status: string; title: string; sub: string; onPress: () => void; lit?: boolean; height?: number }) {
+  const colors = useColors();
+  const { isDark } = useTheme();
+  const wash: readonly [string, string, string] = isDark ? ["#22380FCC", "#131F0BE6", colors.card] : ["#D9F2B0", "#EAF8D6", colors.card];
+  const body = (
+    <>
+      <View style={st.tileArt} pointerEvents="none">
+        <Art kind={kind} size={112} opacity={isDark ? 0.22 : 0.3} />
+      </View>
+      <Text style={[st.tileStatus, { color: lit ? colors.primary : colors.mutedForeground }]} numberOfLines={1}>
+        {status}
+      </Text>
+      <View>
+        <View style={st.tileTitleRow}>
+          <Text style={[st.tileTitle, { color: colors.foreground }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Feather name="arrow-up-right" size={18} color={colors.foreground} />
+        </View>
+        <Text style={[st.tileSub, { color: colors.mutedForeground }]} numberOfLines={2}>
+          {sub}
+        </Text>
+      </View>
+    </>
+  );
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.85 }]}>
+      {lit ? (
+        <LinearGradient colors={wash} locations={[0, 0.55, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={[st.tile, { height }]}>
+          {body}
+        </LinearGradient>
+      ) : (
+        <View style={[st.tile, { height, backgroundColor: colors.card }]}>{body}</View>
       )}
     </Pressable>
   );
 }
 
-export function Field({ label, ...p }: TextInputProps & { label: string }) {
-  return (
-    <View style={s.field}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput placeholderTextColor="#5a5a5a" style={s.fieldInput} {...p} />
-    </View>
-  );
+// ── the money flow ────────────────────────────────────────────────────────────
+
+export type FlowSpec = {
+  amount: number;
+  to: string;
+  dest: { label: string; icon: RouteIcon };
+  action: () => Promise<unknown>;
+  headline: string;
+  sub?: string;
+  rows?: { label: string; value: string; icon?: keyof typeof Ionicons.glyphMap }[];
+  /** Where Done goes; the Moves If hub by default. */
+  done?: () => void;
+};
+
+/**
+ * Runs a money step the way every payment in the app runs: the route while it
+ * goes through (each stop ticks only when that step has really finished),
+ * then the result. Render `view` instead of the screen while it's set.
+ */
+export function useIfFlow() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const [spec, setSpec] = useState<FlowSpec | null>(null);
+  const [step, setStep] = useState(0);
+  const [result, setResult] = useState<{ ok: boolean; error?: string } | null>(null);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
+
+  const start = async (s: FlowSpec) => {
+    setSpec(s);
+    setStep(0);
+    setResult(null);
+    const off = onIfStep((n) => live.current && setStep(n));
+    try {
+      await s.action();
+      if (live.current) setResult({ ok: true });
+    } catch (e: any) {
+      if (live.current) setResult({ ok: false, error: e?.message || "It didn’t go through." });
+    } finally {
+      off();
+    }
+  };
+
+  let view: React.ReactNode = null;
+  if (spec && !result) {
+    view = (
+      <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
+        <ScrollView contentContainerStyle={st.waitBody} showsVerticalScrollIndicator={false}>
+          <PaymentRoute
+            amount={spec.amount.toFixed(2)}
+            unit="USDC"
+            coin="USDC"
+            to={spec.to}
+            step={Math.min(step, 2)}
+            stops={[{ label: "Your wallet", icon: "wallet" }, { label: "Solana devnet", icon: "chain" }, spec.dest]}
+            steps={[
+              { label: "Set up", detail: step > 0 ? "Fees covered by Money Moves" : undefined },
+              { label: "Signed with your key", detail: step > 1 ? "Your key never leaves your phone" : undefined },
+              { label: "Confirmed on Solana", detail: step > 2 ? "Final" : undefined },
+            ]}
+          />
+          <Text style={[st.waitNote, { color: colors.mutedForeground }]}>Keep this screen open while it goes through.</Text>
+        </ScrollView>
+      </View>
+    );
+  } else if (spec && result) {
+    view = (
+      <ResultView
+        tone={result.ok ? "ok" : "failed"}
+        headline={result.ok ? spec.headline : "Didn’t go"}
+        value={spec.amount}
+        unit="USDC"
+        sub={result.ok ? spec.sub : result.error}
+        rows={[
+          ...(spec.rows ?? []),
+          { icon: "flask-outline", label: "Money", value: "Practice, Solana devnet" },
+          { icon: "time-outline", label: "Date", value: new Date().toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) },
+        ]}
+        primary={
+          result.ok
+            ? { label: "Done", icon: "checkmark", onPress: () => (spec.done ? spec.done() : router.replace("/if" as any)) }
+            : { label: "Try again", icon: "refresh", onPress: () => setSpec(null) }
+        }
+        secondary={result.ok ? undefined : { label: "Back to Moves If", icon: "arrow-back", onPress: () => router.replace("/if" as any) }}
+        topPad={insets.top}
+        bottomPad={insets.bottom}
+      />
+    );
+  }
+  return { start, view, reset: () => setSpec(null) };
 }
 
-export function Chip({ label, on, onPress, sub }: { label: string; on?: boolean; onPress: () => void; sub?: string }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!on }} style={[s.chip, on && s.chipOn]}>
-      <Text style={[s.chipText, on && { color: C.text }]}>{label}</Text>
-      {sub ? <Text style={[s.chipSub, on && { color: C.lime }]}>{sub}</Text> : null}
-    </Pressable>
-  );
-}
+// ── styles ────────────────────────────────────────────────────────────────────
 
-export function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
-  return (
-    <View style={s.row}>
-      <Text style={s.rowK}>{k}</Text>
-      <Text style={[s.rowV, strong && { color: C.lime, fontFamily: "Inter_700Bold" }]}>{v}</Text>
-    </View>
-  );
-}
+const st = StyleSheet.create({
+  root: { flex: 1 },
+  pattern: { position: "absolute", top: 0, left: 0, right: 0 },
+  head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16 },
+  back: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  eyebrow: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 2, marginBottom: 8 },
+  title: { fontSize: 30, lineHeight: 36, fontFamily: "Inter_800ExtraBold", letterSpacing: -1 },
+  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 28 },
 
-export function Notice({ text, tone = "info" }: { text: string; tone?: "info" | "error" }) {
-  return (
-    <View style={[s.notice, tone === "error" && { borderColor: "#5a1d1d" }]}>
-      <Feather name={tone === "error" ? "alert-circle" : "info"} size={16} color={tone === "error" ? "#ff8a8a" : C.dim} />
-      <Text style={[s.noticeText, tone === "error" && { color: "#ff8a8a" }]}>{text}</Text>
-    </View>
-  );
-}
+  tag: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, gap: 7 },
+  tagDot: { width: 6, height: 6, borderRadius: 3 },
+  tagText: { fontFamily: MONO, fontSize: 9.5, letterSpacing: 1.2 },
 
-export const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingBottom: 6 },
-  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  title: { color: C.text, fontSize: 18, fontFamily: "Inter_700Bold" },
-  tag: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", backgroundColor: "#1a1405", borderColor: "#3d3008", borderWidth: 1, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4, gap: 6 },
-  tagDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#FFD43B" },
-  tagText: { color: "#FFD43B", fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.4 },
-  card: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 20, padding: 16 },
-  btn: { height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", flexDirection: "row" },
-  btnPrimary: { backgroundColor: C.lime },
-  btnGhost: { backgroundColor: "#1a1a1a", borderWidth: 1, borderColor: "#2e2e2e" },
-  btnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  field: { backgroundColor: C.field, borderColor: "#262626", borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 8 },
-  fieldLabel: { color: C.dim, fontSize: 11, fontFamily: "Inter_500Medium" },
-  fieldInput: { color: C.text, fontSize: 16, fontFamily: "Inter_600SemiBold", paddingVertical: 4 },
-  chip: { flex: 1, minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: "#2a2a2a", backgroundColor: C.field, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  chipOn: { borderColor: C.lime, borderWidth: 1.5, backgroundColor: C.limeBg },
-  chipText: { color: C.soft, fontSize: 14, fontFamily: "Inter_600SemiBold", textAlign: "center" },
-  chipSub: { color: C.dim, fontSize: 11, fontFamily: "Inter_600SemiBold", marginTop: 2 },
-  row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 10, borderBottomColor: "#202020", borderBottomWidth: 1, gap: 12 },
-  rowK: { color: C.dim, fontSize: 14, fontFamily: "Inter_400Regular" },
-  rowV: { color: C.text, fontSize: 14, fontFamily: "Inter_600SemiBold", flexShrink: 1, textAlign: "right" },
-  notice: { flexDirection: "row", gap: 10, borderWidth: 1, borderColor: "#262626", borderStyle: "dashed", borderRadius: 16, padding: 12, alignItems: "flex-start" },
-  noticeText: { color: C.dim, fontSize: 13, lineHeight: 19, flex: 1, fontFamily: "Inter_400Regular" },
-  h1: { color: C.text, fontSize: 26, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
-  label: { color: C.dim, fontSize: 11, letterSpacing: 2, fontFamily: "Inter_600SemiBold" },
-  body: { color: C.dim, fontSize: 14, lineHeight: 20, fontFamily: "Inter_400Regular" },
-  big: { color: C.text, fontSize: 40, fontFamily: "Inter_700Bold", letterSpacing: -1.5 },
+  labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 26, marginBottom: 10, paddingHorizontal: 4 },
+  label: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8 },
+  body: { fontSize: 14, lineHeight: 20, fontFamily: "Inter_400Regular" },
+
+  group: { borderRadius: 22, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  rowTitle: { fontSize: 15, lineHeight: 20, fontFamily: "Inter_600SemiBold" },
+  rowSub: { fontSize: 12.5, lineHeight: 17, fontFamily: "Inter_400Regular", marginTop: 2 },
+  rowRight: { fontSize: 15, fontFamily: "Inter_700Bold" },
+  rowRightSub: { fontSize: 11.5, fontFamily: "Inter_600SemiBold", marginTop: 3 },
+  bar: { height: 4, borderRadius: 2, marginTop: 9, overflow: "hidden" },
+
+  stat: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 16, paddingHorizontal: 16, paddingVertical: 13 },
+  statK: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  statV: { fontSize: 14.5, fontFamily: "Inter_600SemiBold", flexShrink: 1, textAlign: "right" },
+
+  seg: { flexDirection: "row", borderRadius: 999, padding: 4, marginTop: 20 },
+  segItem: { flex: 1, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  segText: { fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
+
+  pill: { height: 38, paddingHorizontal: 16, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  pillText: { fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
+
+  amountWrap: { borderRadius: 22, paddingTop: 18, paddingBottom: 14, paddingHorizontal: 16, alignItems: "center" },
+  amountRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center" },
+  amountSign: { fontSize: 26, fontFamily: "Inter_700Bold", marginTop: 8, marginRight: 2 },
+  amount: { fontSize: 50, lineHeight: 60, fontFamily: "Inter_800ExtraBold", letterSpacing: -2, minWidth: 60, textAlign: "center", padding: 0 },
+  amountCaption: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1, marginTop: 2 },
+  presets: { flexDirection: "row", gap: 8, marginTop: 14, alignSelf: "stretch" },
+  preset: { flex: 1, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  presetText: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
+
+  fieldRow: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10 },
+  fieldLabel: { fontFamily: MONO, fontSize: 10, letterSpacing: 1.4 },
+  fieldAt: { fontSize: 16, fontFamily: "Inter_600SemiBold", marginRight: 1 },
+  fieldInput: { flex: 1, fontSize: 16, fontFamily: "Inter_600SemiBold", paddingVertical: 6 },
+
+  btn: { height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+  btnText: { fontSize: 15.5, fontFamily: "Inter_700Bold" },
+
+  note: { flexDirection: "row", gap: 9, paddingHorizontal: 4, marginTop: 14 },
+  noteText: { flex: 1, fontSize: 13, lineHeight: 19, fontFamily: "Inter_400Regular" },
+
+  stepDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  stepNum: { fontSize: 11, fontFamily: "Inter_700Bold" },
+  stepLine: { width: 1.5, flex: 1, marginVertical: 3 },
+  stepTitle: { fontSize: 14.5, fontFamily: "Inter_600SemiBold", lineHeight: 22 },
+  stepSub: { fontSize: 12.5, lineHeight: 18, fontFamily: "Inter_400Regular", marginTop: 1 },
+
+  tile: { borderRadius: 22, padding: 16, justifyContent: "space-between", overflow: "hidden" },
+  tileArt: { position: "absolute", right: -18, top: -16 },
+  tileStatus: { fontFamily: MONO, fontSize: 9.5, letterSpacing: 1.4 },
+  tileTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  tileTitle: { fontSize: 22, lineHeight: 28, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.8, flexShrink: 1 },
+  tileSub: { fontFamily: MONO, fontSize: 11, lineHeight: 15, marginTop: 4 },
+
+  waitBody: { alignItems: "center", paddingHorizontal: 20, paddingTop: 44, paddingBottom: 24 },
+  waitNote: { fontSize: 12.5, lineHeight: 18, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 16, paddingHorizontal: 12 },
 });
