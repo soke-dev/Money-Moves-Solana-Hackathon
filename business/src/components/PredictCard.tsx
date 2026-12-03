@@ -57,10 +57,7 @@ export function PredictCard({ token }: { token: string }) {
 
   return (
     <section aria-labelledby="predict-title" className="mt-4 rounded-[16px] border border-line bg-card p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[11.5px] font-semibold tracking-[0.14em] text-[#2B6A00]">PREDICT AND WIN IT BACK</p>
-        <span className="text-[11px] font-medium text-amber">Test money</span>
-      </div>
+      <p className="text-[11.5px] font-semibold tracking-[0.14em] text-[#2B6A00]">PREDICT AND WIN IT BACK</p>
       <h2 id="predict-title" className="mt-1.5 text-[15.5px] font-semibold leading-snug">
         {offer.title}. Call it right and get money back.
       </h2>
