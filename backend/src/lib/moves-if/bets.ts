@@ -9,6 +9,7 @@
  * operator is its resolver and only acts on taps: both say the same winner, or
  * the referee both chose decides. No decision at all: the vault refunds both.
  */
+import { announceBet } from "./notify";
 import { PublicKey } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { prisma } from "../prisma";
@@ -34,7 +35,10 @@ export async function createPublicBet(userId: string, a: { marketRowId: string; 
   const bet = await prisma.ifBet.create({
     data: { kind: "PUBLIC", creatorId: userId, opponentId: opp.id, condition: `${market.eventTitle}: ${market.label}`, marketId: market.id, stakeRaw, deadline: market.endsAt, status: "PENDING" },
   });
-  const prep = await buyShares({ userId, owner, marketRow: market, side: "yes", stakeRaw, betId: bet.id, kind: "BET", onDone: () => prisma.ifBet.update({ where: { id: bet.id }, data: { status: "INVITED" } }) });
+  const prep = await buyShares({ userId, owner, marketRow: market, side: "yes", stakeRaw, betId: bet.id, kind: "BET", onDone: async () => {
+      await prisma.ifBet.update({ where: { id: bet.id }, data: { status: "INVITED" } });
+      void announceBet(bet.id, "invited");
+    } });
   return { betId: bet.id, ...prep };
 }
 
@@ -43,7 +47,10 @@ export async function joinPublicBet(userId: string, betId: string) {
   if (bet.kind !== "PUBLIC" || bet.opponentId !== userId || bet.status !== "INVITED") throw new Error("This bet isn't open to you.");
   const market = await prisma.ifMarket.findUniqueOrThrow({ where: { id: bet.marketId! } });
   const owner = await solAddress(userId);
-  return buyShares({ userId, owner, marketRow: market, side: "no", stakeRaw: bet.stakeRaw, betId, kind: "BET", onDone: () => prisma.ifBet.update({ where: { id: betId }, data: { status: "ACTIVE" } }) });
+  return buyShares({ userId, owner, marketRow: market, side: "no", stakeRaw: bet.stakeRaw, betId, kind: "BET", onDone: async () => {
+    await prisma.ifBet.update({ where: { id: betId }, data: { status: "ACTIVE" } });
+    void announceBet(betId, "joined");
+  } });
 }
 
 /** Buys a side; records the shares that actually landed. Shared with Shield. */
@@ -155,7 +162,10 @@ export async function createPersonalBet(
       status: "PENDING",
     },
   });
-  const prep = await prepareCommit(userId, owner, bet.vaultPda!, "yes", a.stakeUsd, () => prisma.ifBet.update({ where: { id: bet.id }, data: { status: "INVITED" } }));
+  const prep = await prepareCommit(userId, owner, bet.vaultPda!, "yes", a.stakeUsd, async () => {
+    await prisma.ifBet.update({ where: { id: bet.id }, data: { status: "INVITED" } });
+    void announceBet(bet.id, "invited");
+  });
   return { betId: bet.id, ...prep };
 }
 
@@ -163,7 +173,10 @@ export async function joinPersonalBet(userId: string, betId: string) {
   const bet = await prisma.ifBet.findUniqueOrThrow({ where: { id: betId } });
   if (bet.kind !== "PERSONAL" || bet.opponentId !== userId || bet.status !== "INVITED") throw new Error("This bet isn't open to you.");
   const owner = await solAddress(userId);
-  return prepareCommit(userId, owner, bet.vaultPda!, "no", fromRaw(bet.stakeRaw), () => prisma.ifBet.update({ where: { id: betId }, data: { status: "ACTIVE" } }));
+  return prepareCommit(userId, owner, bet.vaultPda!, "no", fromRaw(bet.stakeRaw), async () => {
+    await prisma.ifBet.update({ where: { id: betId }, data: { status: "ACTIVE" } });
+    void announceBet(betId, "joined");
+  });
 }
 
 async function prepareCommit(userId: string, owner: string, vaultPda: string, side: "yes" | "no", amountUsd: number, after: () => Promise<unknown>) {
@@ -179,7 +192,9 @@ export async function tap(userId: string, betId: string, winner: "creator" | "op
   const data =
     userId === bet.creatorId ? { creatorTap: winner } : userId === bet.opponentId ? { opponentTap: winner } : userId === bet.refereeId ? { refereeTap: winner } : null;
   if (!data) throw new Error("This isn't your bet.");
-  return prisma.ifBet.update({ where: { id: betId }, data });
+  const updated = await prisma.ifBet.update({ where: { id: betId }, data });
+  void announceBet(betId, "tapped", userId);
+  return updated;
 }
 
 /** Both agree, or the referee decided. Null: no decision yet. */

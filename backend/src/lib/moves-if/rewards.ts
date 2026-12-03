@@ -3,6 +3,7 @@
  * on-chain (programs/moves-if-reward); we only pay fees and send the
  * permissionless steps (collect after the window, refund after the deadline).
  */
+import { announceReward } from "./notify";
 import { randomInt } from "crypto";
 import { PublicKey } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
@@ -45,8 +46,10 @@ export async function createReward(userId: string, a: { recipient: string; refer
     },
   });
   const ix = createRewardIx({ payer: ifOperator().publicKey, sender, recipient, referee, id, amountRaw, deadline: Math.floor(a.deadline.getTime() / 1000), disputeSecs });
-  const prep = await prepareForUser(userId, sender.toBase58(), [ataIx(sender), ataIx(recipient), ix], () =>
-    prisma.ifReward.update({ where: { id: row.id }, data: { status: "OPEN" } }),
+  const prep = await prepareForUser(userId, sender.toBase58(), [ataIx(sender), ataIx(recipient), ix], async () => {
+      await prisma.ifReward.update({ where: { id: row.id }, data: { status: "OPEN" } });
+      void announceReward(row.id, "locked");
+    },
   );
   return { rewardId: row.id, ...prep };
 }
@@ -66,20 +69,26 @@ export async function prepareRewardAction(userId: string, rewardId: string, acti
   const reward = new PublicKey(row.rewardPda);
   if (action === "release") {
     if (userId !== row.senderId) throw new Error("Only the sender can release it.");
-    return prepareForUser(userId, me.toBase58(), [ataIx(st.recipient), payRecipientIx("release", { reward, sender: st.sender, recipient: st.recipient, payer: st.payer })], () =>
-      prisma.ifReward.update({ where: { id: row.id }, data: { status: "PAID" } }),
+    return prepareForUser(userId, me.toBase58(), [ataIx(st.recipient), payRecipientIx("release", { reward, sender: st.sender, recipient: st.recipient, payer: st.payer })], async () => {
+        await prisma.ifReward.update({ where: { id: row.id }, data: { status: "PAID" } });
+        void announceReward(row.id, "paid");
+      },
     );
   }
   if (action === "claim") {
     if (userId !== row.recipientId) throw new Error("Only they can say they did it.");
-    return prepareForUser(userId, me.toBase58(), [markIx("claim", me, reward)], () =>
-      prisma.ifReward.update({ where: { id: row.id }, data: { status: "CLAIMED", claimedAt: new Date() } }),
+    return prepareForUser(userId, me.toBase58(), [markIx("claim", me, reward)], async () => {
+        await prisma.ifReward.update({ where: { id: row.id }, data: { status: "CLAIMED", claimedAt: new Date() } });
+        void announceReward(row.id, "claimed");
+      },
     );
   }
   if (action === "dispute") {
     if (userId !== row.senderId) throw new Error("Only the sender can dispute it.");
-    return prepareForUser(userId, me.toBase58(), [markIx("dispute", me, reward)], () =>
-      prisma.ifReward.update({ where: { id: row.id }, data: { status: "DISPUTED" } }),
+    return prepareForUser(userId, me.toBase58(), [markIx("dispute", me, reward)], async () => {
+        await prisma.ifReward.update({ where: { id: row.id }, data: { status: "DISPUTED" } });
+        void announceReward(row.id, "disputed");
+      },
     );
   }
   if (userId !== row.refereeId) throw new Error("Only the referee can rule.");
@@ -87,7 +96,10 @@ export async function prepareRewardAction(userId: string, rewardId: string, acti
     userId,
     me.toBase58(),
     [ataIx(toRecipient ? st.recipient : st.sender), ruleIx({ referee: me, reward, toRecipient: !!toRecipient, sender: st.sender, recipient: st.recipient, payer: st.payer })],
-    () => prisma.ifReward.update({ where: { id: row.id }, data: { status: toRecipient ? "PAID" : "REFUNDED" } }),
+    async () => {
+      await prisma.ifReward.update({ where: { id: row.id }, data: { status: toRecipient ? "PAID" : "REFUNDED" } });
+      void announceReward(row.id, toRecipient ? "paid" : "refunded");
+    },
   );
 }
 
@@ -100,6 +112,7 @@ export async function sweepRewards() {
       const { st } = await load(row.id);
       if (st.status !== "open") {
         await prisma.ifReward.update({ where: { id: row.id }, data: { status: st.status === "paid" ? "PAID" : "REFUNDED" } });
+        void announceReward(row.id, st.status === "paid" ? "paid" : "refunded");
         continue;
       }
       const reward = new PublicKey(row.rewardPda);
@@ -107,9 +120,11 @@ export async function sweepRewards() {
       if (claimedUndisputed && now / 1000 >= st.claimedAt + st.disputeSecs) {
         await sendAsOperator([ataIx(st.recipient), payRecipientIx("collect", { reward, sender: st.sender, recipient: st.recipient, payer: st.payer })]);
         await prisma.ifReward.update({ where: { id: row.id }, data: { status: "PAID" } });
+        void announceReward(row.id, "paid");
       } else if (!claimedUndisputed && now / 1000 >= st.deadline) {
         await sendAsOperator([ataIx(st.sender), refundIx({ reward, sender: st.sender, payer: st.payer })]);
         await prisma.ifReward.update({ where: { id: row.id }, data: { status: "REFUNDED" } });
+        void announceReward(row.id, "refunded");
       }
     } catch (e: any) {
       console.warn("[MOVES-IF] reward sweep", row.id, e?.message);

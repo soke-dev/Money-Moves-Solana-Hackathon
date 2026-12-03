@@ -23,6 +23,7 @@ import {
 } from "../lib/moves-if/bets";
 import { createReward, prepareRewardAction } from "../lib/moves-if/rewards";
 import { submitForUser } from "../lib/moves-if/tx";
+import { announceBet } from "../lib/moves-if/notify";
 
 const router = Router();
 router.use(requireAuth, requireActiveSession);
@@ -139,6 +140,7 @@ router.post("/bets/:id/decline", async (req: Request, res) => {
   const bet = await prisma.ifBet.findUnique({ where: { id: String(req.params.id) } });
   if (!bet || bet.opponentId !== req.user!.userId || bet.status !== "INVITED") return res.status(400).json({ error: "This bet isn't open to you." });
   await prisma.ifBet.update({ where: { id: bet.id }, data: { status: "DECLINED" } });
+  void announceBet(bet.id, "declined");
   res.json({ ok: true });
 });
 router.post("/bets/:id/tap", async (req: Request, res) => {

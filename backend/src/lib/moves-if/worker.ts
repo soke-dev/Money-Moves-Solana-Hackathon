@@ -16,6 +16,7 @@ import { openMarket, operatorClient, resolveMarket } from "./markets";
 import { decision } from "./bets";
 import { sweepRewards } from "./rewards";
 import { runPots } from "./pots";
+import { announceBet } from "./notify";
 
 async function settleDataMarkets() {
   const due = await prisma.ifMarket.findMany({ where: { status: "OPEN", category: { in: ["CRYPTO", "PEG"] }, endsAt: { lte: new Date() } }, take: 20 });
@@ -39,6 +40,7 @@ async function settlePublicBets() {
     const m = b.marketId ? await prisma.ifMarket.findUnique({ where: { id: b.marketId } }) : null;
     if (m?.status !== "RESOLVED") continue;
     await prisma.ifBet.update({ where: { id: b.id }, data: { status: "SETTLED", winner: m.winningSide === "yes" ? "creator" : "opponent" } });
+    void announceBet(b.id, "settled");
   }
 }
 
@@ -57,6 +59,7 @@ async function runVaults() {
         } else {
           // Nobody took it: the creator gets a 1:1 refund from the app.
           await prisma.ifBet.update({ where: { id: b.id }, data: { status: "REFUNDED" } });
+          void announceBet(b.id, "settled");
         }
         continue;
       }
@@ -66,9 +69,11 @@ async function runVaults() {
           await c.send.resolveBetVault(pda, won === "creator" ? "yes" : "no");
           await c.send.settleBetVault(pda);
           await prisma.ifBet.update({ where: { id: b.id }, data: { status: "SETTLED", winner: won } });
+          void announceBet(b.id, "settled");
         } else if (now >= v.marketEndTs.toNumber() + (v.voidGraceSecs?.toNumber?.() ?? 3 * 86400)) {
           await c.send.voidBetVault(pda);
           await prisma.ifBet.update({ where: { id: b.id }, data: { status: "REFUNDED" } });
+          void announceBet(b.id, "settled");
         }
       }
     } catch (e: any) {

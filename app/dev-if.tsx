@@ -10,6 +10,7 @@ import Cover from "./if/shield";
 import Detail from "./if/detail";
 import Faq from "./if/faq";
 import Mine from "./if/mine";
+import { IfHomeStrip } from "@/components/if/IfHomeStrip";
 import Finance from "./(tabs)/finance";
 
 /**
@@ -95,7 +96,7 @@ function Preview() {
     return () => void Object.assign(movesIf, keep);
   }, []);
   if (!ready) return null;
-  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : screen === "finance" ? <Finance /> : screen === "faq" ? <Faq /> : screen === "mine" ? <Mine /> : <Hub />;
+  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : screen === "finance" ? <Finance /> : screen === "faq" ? <Faq /> : screen === "mine" ? <Mine /> : screen === "strip" ? <View style={{ paddingTop: 40 }}><IfHomeStrip /></View> : <Hub />;
   // On the web, a phone-width frame (browsers won't always go that narrow).
   return Platform.OS === "web" ? <View style={{ width: 390, flex: 1, overflow: "hidden" }}>{body}</View> : body;
 }
