@@ -36,7 +36,7 @@ export async function prepareForUser(
   const op = ifOperator();
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: op.publicKey, blockhash, lastValidBlockHeight });
-  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 600_000 }), ...ixs);
+  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
   tx.partialSign(op, ...extraSigners);
   const prepId = randomUUID();
   pending.set(prepId, {
@@ -73,7 +73,7 @@ export async function sendAsOperator(ixs: TransactionInstruction[], extraSigners
   const op = ifOperator();
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: op.publicKey, blockhash, lastValidBlockHeight });
-  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 600_000 }), ...ixs);
+  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
   tx.sign(op, ...extraSigners);
   const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false, preflightCommitment: "confirmed" });
   await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
