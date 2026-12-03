@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/useColors";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, useIfFlow } from "@/components/if/ui";
+import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, useIfFlow, useUserCheck } from "@/components/if/ui";
 import { IfEvent, money, movesIf, pct } from "@/services/moves-if";
 
 const WHEN = [
@@ -54,7 +54,11 @@ export default function NewBet() {
     return null;
   }, [events, leg]);
 
-  const ready = amt >= 1 && opponent.length > 1 && (mode === "PUBLIC" ? !!leg : condition.trim().length >= 3);
+  // Every username typed has to check out before anything can be sent.
+  const oppCheck = useUserCheck(opponent);
+  const refCheck = useUserCheck(mode === "PERSONAL" ? referee : "");
+  const namesOk = oppCheck.state === "ok" && (mode === "PUBLIC" || !referee || refCheck.state === "ok");
+  const ready = amt >= 1 && namesOk && (mode === "PUBLIC" ? !!leg : condition.trim().length >= 3);
   const them = opponent ? `@${opponent}` : "Your friend";
 
   if (flow.view) return <>{flow.view}</>;
@@ -93,7 +97,7 @@ export default function NewBet() {
     <IfScreen
       eyebrow="BACK A CALL"
       title={mode === "PUBLIC" ? "Pick your side" : "Settle it with a friend"}
-      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" && !leg ? "Pick a side first" : mode === "PERSONAL" && condition.trim().length < 3 ? "Write the call first" : opponent.length < 2 ? "Who are you against?" : "Add an amount"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
+      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" && !leg ? "Pick a side first" : mode === "PERSONAL" && condition.trim().length < 3 ? "Write the call first" : opponent.length < 2 ? "Who are you against?" : !namesOk ? (oppCheck.state === "checking" || refCheck.state === "checking" ? "Checking usernames…" : "Check the username") : "Add an amount"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
     >
       <Segment
         options={[
@@ -127,7 +131,7 @@ export default function NewBet() {
           <Label>THE CALL</Label>
           <Group>
             <FieldRow label="WHAT HAPPENS" placeholder="Tolu delivers the logo by Friday" value={condition} onChangeText={setCondition} maxLength={140} multiline />
-            <FieldRow label="REFEREE, IF YOU DISAGREE (OPTIONAL)" handle placeholder="ada" value={referee} onChangeText={setReferee} />
+            <FieldRow label="REFEREE, IF YOU DISAGREE (OPTIONAL)" handle placeholder="ada" value={referee} onChangeText={setReferee} check={refCheck} />
           </Group>
           <Label>DECIDED BY</Label>
           <Pills options={WHEN} value={by} onChange={setBy} />
@@ -136,7 +140,7 @@ export default function NewBet() {
 
       <Label>AGAINST</Label>
       <Group>
-        <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={opponent} onChangeText={setOpponent} />
+        <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={opponent} onChangeText={setOpponent} check={oppCheck} />
       </Group>
 
       <Label>{mode === "PUBLIC" ? "YOU PUT IN" : "EACH OF YOU PUTS IN"}</Label>

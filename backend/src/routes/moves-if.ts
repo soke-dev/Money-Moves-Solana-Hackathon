@@ -40,6 +40,22 @@ router.get("/access", async (req: Request, res) => {
 });
 
 /** The person's test money, topped up to $200 on request. */
+/** Checks a username as it's typed: someone real, not you, and able to take part. */
+router.get("/people/:username", async (req: Request, res) => {
+  const name = String(req.params.username || "").replace(/^@/, "").trim();
+  if (name.length < 2) return res.status(400).json({ error: "Type their username." });
+  const u = await prisma.user.findFirst({ where: { username: { equals: name, mode: "insensitive" } }, select: { id: true, username: true } });
+  if (!u?.username) return res.status(404).json({ error: "We couldn’t find that username." });
+  if (u.id === req.user!.userId) return res.status(400).json({ error: "That’s you. Pick someone else." });
+  if (!(await ifAllowed(u.id))) return res.status(400).json({ error: `@${u.username} can’t use Moves If yet.` });
+  try {
+    await solAddress(u.id);
+  } catch {
+    return res.status(400).json({ error: `@${u.username} can’t take part yet. They need to update and open the app once.` });
+  }
+  res.json({ username: u.username });
+});
+
 router.get("/balance", async (req: Request, res) => {
   try {
     const addr = await solAddress(req.user!.userId);

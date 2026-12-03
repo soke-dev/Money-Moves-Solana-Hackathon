@@ -95,6 +95,8 @@ const get = async (path: string) => (await api.get(`/moves-if${path}`)).data;
 export const movesIf = {
   access: (): Promise<{ open: boolean }> => get("/access").catch(() => ({ open: false })),
   balance: (): Promise<{ address: string; usd: number }> => get("/balance"),
+  /** Throws with the reason when the username can't take part. */
+  person: (username: string): Promise<{ username: string }> => get(`/people/${encodeURIComponent(username.replace(/^@/, ""))}`),
   topUp: (): Promise<{ usd: number }> => post("/balance/top-up"),
   events: async (): Promise<IfEvent[]> => (await get("/events")).events,
   quote: (marketId: string, side: "yes" | "no", stake: number): Promise<{ price: number; shares: number; winsUsd: number }> =>

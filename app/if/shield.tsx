@@ -2,18 +2,20 @@
  * Cover: paid if a dollar stablecoin slips below its line, settled from Pyth
  * on chain. Its own tile in Finance, beside Moves If.
  */
-import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
 import { TokenLogo } from "@/components/TokenLogo";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, Art, Body, Group, HelpButton, IfScreen, Label, MONO, Note, OddsBar, Rise, Stat, Steps, useIfFlow } from "@/components/if/ui";
+import { AmountInput, Art, Body, Group, HelpButton, IfScreen, Label, MONO, Note, OddsBar, Rise, Stat, Steps, useIfFlow, useReveal } from "@/components/if/ui";
 import { IfEvent, IfPosition, isFinished, money, movesIf, pct, statusLabel } from "@/services/moves-if";
 
+/** The slip we show the sums for: a coin trading at 90 cents. */
+const SLIP_TO = 0.9;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
 
 export default function Cover() {
@@ -62,6 +64,46 @@ export default function Cover() {
     }
   };
 
+  // How much of the coin they hold, and the cover that would pay back a slip to $0.90 on it.
+  const params = useLocalSearchParams<{ hold?: string }>();
+  const [holding, setHolding] = useState(params.hold ?? "");
+  const [match, setMatch] = useState<{ pay: number; gets: number; full: boolean } | null>(null);
+  const holdNum = Number(holding) || 0;
+  const loss = holdNum * (1 - SLIP_TO);
+  useEffect(() => {
+    setMatch(null);
+    if (!pick || loss < 1) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      try {
+        // The payout grows with what you pay but not in a straight line (each buy
+        // moves the price), so search for the smallest amount that covers the loss.
+        const cap = Math.max(0.5, Math.min(bal ?? 200, 200));
+        let lo = 0.5;
+        let hi = cap;
+        let best = await movesIf.quote(pick, "yes", hi);
+        if (best.winsUsd < loss) {
+          if (live) setMatch({ pay: hi, gets: best.winsUsd, full: false });
+          return;
+        }
+        for (let i = 0; i < 7; i++) {
+          const mid = Math.round(((lo + hi) / 2) * 100) / 100;
+          const q = await movesIf.quote(pick, "yes", mid);
+          if (q.winsUsd >= loss) {
+            hi = mid;
+            best = q;
+          } else lo = mid;
+          if (hi - lo < 0.05) break;
+        }
+        if (live) setMatch({ pay: Math.ceil(hi * 100) / 100, gets: best.winsUsd, full: true });
+      } catch {}
+    }, 450);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [pick, loss, bal]);
+
   const p = Number(premium) || 0;
   useEffect(() => {
     setQuote(null);
@@ -108,7 +150,7 @@ export default function Cover() {
       <Rise i={1}>
         <LinearGradient colors={wash} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
           <View style={s.heroArt} pointerEvents="none">
-            <Art kind="cover" size={140} opacity={isDark ? 0.18 : 0.24} />
+            <Art kind="cover" size={104} opacity={isDark ? 0.18 : 0.24} />
           </View>
           <Text style={[s.heroLabel, { color: colors.mutedForeground }]}>COVERED</Text>
           <Text style={[s.heroValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -153,22 +195,41 @@ export default function Cover() {
               style={[s.coin, { backgroundColor: colors.card, borderColor: on ? colors.primary : "transparent" }]}
             >
               <View style={s.coinTop}>
-                <TokenLogo symbol={coin} size={30} />
+                <TokenLogo symbol={coin} size={24} />
                 <Text style={[s.coinName, { color: colors.foreground }]}>{coin}</Text>
                 <View style={[s.tick, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : "transparent" }]}>
-                  {on ? <Feather name="check" size={12} color={colors.primaryForeground} /> : null}
+                  {on ? <Feather name="check" size={11} color={colors.primaryForeground} /> : null}
                 </View>
               </View>
-              <Text style={[s.coinLine, { color: colors.mutedForeground }]}>Below $0.97 by {shortDate(e.endsAt)}</Text>
-              <View style={s.coinOdds}>
-                <Text style={[s.coinPct, { color: colors.foreground }]}>{pct(l.yes)}</Text>
-                <Text style={[s.coinPctK, { color: colors.mutedForeground }]}>chance</Text>
-              </View>
-              <OddsBar p={l.yes} />
+              <Text style={[s.coinLine, { color: colors.mutedForeground }]} numberOfLines={1}>
+                <Text style={{ color: colors.foreground, fontFamily: "Inter_700Bold" }}>{pct(l.yes)}</Text> chance · by {shortDate(e.endsAt)}
+              </Text>
             </Pressable>
           );
         })}
       </View>
+
+      {chosen ? (
+        <>
+          <Label>{`HOW MUCH ${chosen.coin} DO YOU HOLD?`}</Label>
+          <Group>
+            <HoldInput coin={chosen.coin} value={holding} onChange={setHolding} />
+            {loss >= 1 ? <Stat k={`If it slips to $${SLIP_TO.toFixed(2)}`} v={`you lose ${money(loss)}`} /> : null}
+            {loss >= 1 ? (
+              <Stat k={match?.full === false ? "Most you can cover" : "To get it back"} v={match ? `pay ${money(match.pay)}` : "Working it out…"} strong />
+            ) : null}
+          </Group>
+          {match && loss >= 1 ? (
+            <Pressable onPress={() => setPremium(match.pay.toFixed(2))} style={({ pressed }) => [s.useBtn, { borderColor: colors.primary }, pressed && { opacity: 0.7 }]}>
+              <Text style={[s.useText, { color: colors.primary }]}>
+                Use {money(match.pay)} · pays {money(match.gets)}
+              </Text>
+            </Pressable>
+          ) : (
+            <Body style={{ fontSize: 12.5, marginTop: 8, paddingHorizontal: 4 }}>Tell us what you hold and we’ll work out the cover that pays back a slip.</Body>
+          )}
+        </>
+      ) : null}
 
       <Label>YOU PAY ONCE</Label>
       <AmountInput value={premium} onChange={setPremium} presets={[1, 3, 5, 10]} caption="USDC" />
@@ -176,6 +237,7 @@ export default function Cover() {
       {chosen ? (
         <Group style={{ marginTop: 14 }}>
           <Stat k={`If ${chosen.coin} slips`} v={quote ? `You get ${money(quote.winsUsd)}` : "…"} strong />
+          {quote ? <Stat k="Covers" v={`${money(quote.winsUsd / (1 - SLIP_TO))} of ${chosen.coin}`} /> : null}
           <Stat k="If it holds" v="Nothing more to pay" />
           <Stat k="Covered until" v={shortDate(chosen.e.endsAt)} />
         </Group>
@@ -206,40 +268,61 @@ export default function Cover() {
         </>
       ) : null}
 
-      <Label>HOW IT WORKS</Label>
-      <Steps
-        steps={[
-          { title: "You pay once", sub: "Pick a coin and how much. That’s the most it costs you." },
-          { title: "The price is watched on chain", sub: "Pyth’s price feed decides. Nobody else can, us included." },
-          { title: "It slips, you’re paid", sub: "Below $0.97 before the end, and the payout is yours. If it holds, the cover just ends." },
-        ]}
-      />
-      <Note text="You can sell your cover back any time before it ends." icon="refresh-cw" />
     </IfScreen>
   );
 }
 
+/** What they hold, typed in; scrolls itself above the keyboard. */
+function HoldInput({ coin, value, onChange }: { coin: string; value: string; onChange: (v: string) => void }) {
+  const colors = useColors();
+  const reveal = useReveal();
+  const ref = useRef<TextInput>(null);
+  return (
+    <View style={s.holdRow}>
+      <Text style={[s.holdSign, { color: colors.mutedForeground }]}>$</Text>
+      <TextInput
+        ref={ref}
+        onFocus={() => reveal(ref)}
+        value={value}
+        onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, ""))}
+        keyboardType="decimal-pad"
+        placeholder="800"
+        placeholderTextColor={colors.mutedForeground + "99"}
+        style={[s.holdInput, { color: colors.foreground }]}
+        accessibilityLabel={`How much ${coin} you hold`}
+      />
+      <Text style={[s.holdCoin, { color: colors.mutedForeground }]}>{coin}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  hero: { marginTop: 8, borderRadius: 26, padding: 20, overflow: "hidden" },
+  hero: { marginTop: 8, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 16, overflow: "hidden" },
   heroArt: { position: "absolute", right: -26, top: -20 },
   heroLabel: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8 },
-  heroValue: { fontSize: 44, lineHeight: 52, fontFamily: "Inter_800ExtraBold", letterSpacing: -2, marginTop: 6 },
+  heroValue: { fontSize: 34, lineHeight: 40, fontFamily: "Inter_800ExtraBold", letterSpacing: -1.4, marginTop: 4 },
   heroSub: { fontSize: 13, fontFamily: "Inter_500Medium", marginTop: 2 },
-  heroFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  heroFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   heroBalK: { fontSize: 12, fontFamily: "Inter_500Medium" },
   heroBal: { fontSize: 17, fontFamily: "Inter_800ExtraBold", marginTop: 2 },
   tap: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
 
   coins: { flexDirection: "row", gap: 12 },
-  coin: { flex: 1, minWidth: 0, borderRadius: 22, padding: 16, borderWidth: 1.5 },
+  coin: { flex: 1, minWidth: 0, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1.5 },
   coinTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  tick: { marginLeft: "auto", width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  coinName: { fontSize: 18, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.4 },
-  coinLine: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 12 },
+  tick: { marginLeft: "auto", width: 20, height: 20, borderRadius: 11, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  coinName: { fontSize: 16, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.3 },
+  coinLine: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 7 },
   coinOdds: { flexDirection: "row", alignItems: "baseline", gap: 5, marginTop: 14 },
   coinPct: { fontSize: 18, fontFamily: "Inter_800ExtraBold" },
   coinPctK: { fontSize: 12, fontFamily: "Inter_500Medium" },
 
+  holdRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8 },
+  holdSign: { fontSize: 22, fontFamily: "Inter_700Bold", marginRight: 4 },
+  holdInput: { flex: 1, fontSize: 26, fontFamily: "Inter_800ExtraBold", paddingVertical: 6 },
+  holdCoin: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  useBtn: { alignSelf: "flex-start", marginTop: 10, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 16, height: 36, justifyContent: "center" },
+  useText: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
   held: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14 },
   heldTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
   heldSub: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 },

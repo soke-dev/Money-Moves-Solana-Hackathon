@@ -5,8 +5,9 @@
  * instead of a box around every field, and money steps through the app's own
  * payment flow (slide, the route while it goes through, the result).
  */
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Keyboard,
   Platform,
@@ -31,7 +32,7 @@ import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { useTheme } from "@/context/ThemeContext";
 import { PaymentRoute, RouteIcon } from "@/components/flow/PaymentRoute";
 import { ResultView } from "@/components/flow/ResultView";
-import { onIfStep } from "@/services/moves-if";
+import { movesIf, onIfStep } from "@/services/moves-if";
 
 export const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 
@@ -53,6 +54,14 @@ export function DotField({ height = 300 }: { height?: number }) {
     </View>
   );
 }
+
+/**
+ * Scrolls a focused input into view above the keyboard. Making room for the
+ * keyboard isn't enough on its own: Android doesn't always scroll the field
+ * being typed in into that room, so every input here asks for it.
+ */
+const RevealCtx = createContext<(node: any) => void>(() => {});
+export const useReveal = () => useContext(RevealCtx);
 
 export function IfScreen({
   eyebrow,
@@ -77,6 +86,25 @@ export function IfScreen({
   // iOS by the scroll view's own keyboard insets).
   const kb = useKeyboardHeight();
   const [typing, setTyping] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const reveal = useCallback((node: any) => {
+    const target = node?.current ?? node;
+    if (!target || !contentRef.current) return;
+    // After the keyboard has opened and the list has shrunk above it.
+    setTimeout(
+      () => {
+        try {
+          target.measureLayout(
+            contentRef.current as any,
+            (_x: number, y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 140), animated: true }),
+            () => {},
+          );
+        } catch {}
+      },
+      Platform.OS === "android" ? 350 : 150,
+    );
+  }, []);
   useEffect(() => {
     const a = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setTyping(true));
     const b = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setTyping(false));
@@ -96,6 +124,7 @@ export function IfScreen({
         {right}
       </View>
       <ScrollView
+        ref={scrollRef}
         style={Platform.OS === "android" && kb ? { marginBottom: kb } : undefined}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: footer && !typing ? 150 + insets.bottom : 48 + insets.bottom }}
         keyboardShouldPersistTaps="handled"
@@ -104,6 +133,8 @@ export function IfScreen({
         showsVerticalScrollIndicator={false}
         refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}
       >
+        <RevealCtx.Provider value={reveal}>
+        <View ref={contentRef} collapsable={false}>
         {eyebrow || title ? (
           <Rise>
             {eyebrow ? <Text style={[st.eyebrow, { color: colors.primary }]}>{eyebrow}</Text> : null}
@@ -111,6 +142,8 @@ export function IfScreen({
           </Rise>
         ) : null}
         {children}
+        </View>
+        </RevealCtx.Provider>
       </ScrollView>
       {footer && !typing ? (
         <View style={[st.footer, { paddingBottom: insets.bottom + 14 }]} pointerEvents="box-none">
@@ -324,6 +357,8 @@ export function Pills<T extends string>({ options, value, onChange }: { options:
 /** The amount, large, with quick picks under it. */
 export function AmountInput({ value, onChange, presets, caption }: { value: string; onChange: (v: string) => void; presets: number[]; caption?: string }) {
   const colors = useColors();
+  const reveal = useReveal();
+  const amountRef = useRef<TextInput>(null);
   return (
     <View style={[st.amountWrap, { backgroundColor: colors.card }]}>
       {/* The figure is plain text, so it sits centred the same on every phone;
@@ -334,6 +369,8 @@ export function AmountInput({ value, onChange, presets, caption }: { value: stri
           {value || "0"}
         </Text>
         <TextInput
+          ref={amountRef}
+          onFocus={() => reveal(amountRef)}
           value={value}
           onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
           keyboardType="decimal-pad"
@@ -358,24 +395,69 @@ export function AmountInput({ value, onChange, presets, caption }: { value: stri
   );
 }
 
-/** A field inside a group row: a small label over the input, "@" for usernames. */
-export function FieldRow({ label, handle, ...p }: TextInputProps & { label: string; handle?: boolean }) {
+/** A username being checked as it's typed. */
+export type UserCheck = { state: "idle" | "checking" | "ok" | "bad"; msg?: string };
+
+/** Checks a Money Moves username after a short pause in typing. */
+export function useUserCheck(name: string): UserCheck {
+  const [check, setCheck] = useState<UserCheck>({ state: "idle" });
+  useEffect(() => {
+    const n = name.trim().replace(/^@/, "");
+    if (n.length < 2) {
+      setCheck({ state: "idle" });
+      return;
+    }
+    setCheck({ state: "checking" });
+    let live = true;
+    const t = setTimeout(() => {
+      movesIf
+        .person(n)
+        .then((r) => live && setCheck({ state: "ok", msg: `@${r.username}` }))
+        .catch((e: any) => live && setCheck({ state: "bad", msg: e?.response?.data?.error || "We couldn’t check that username. Try again." }));
+    }, 450);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [name]);
+  return check;
+}
+
+/** A field inside a group row: a small label over the input, "@" for usernames, and the username's check under it. */
+export function FieldRow({ label, handle, check, ...p }: TextInputProps & { label: string; handle?: boolean; check?: UserCheck }) {
   const colors = useColors();
+  const reveal = useReveal();
+  const ref = useRef<TextInput>(null);
+  const tone = check?.state === "ok" ? colors.primary : check?.state === "bad" ? colors.destructive : colors.mutedForeground;
   return (
     <View style={st.fieldRow}>
       <Text style={[st.fieldLabel, { color: colors.mutedForeground }]}>{label}</Text>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         {handle ? <Text style={[st.fieldAt, { color: colors.mutedForeground }]}>@</Text> : null}
         <TextInput
+          ref={ref}
           placeholderTextColor={colors.mutedForeground + "99"}
           autoCapitalize={handle ? "none" : p.autoCapitalize}
           autoCorrect={!handle}
           style={[st.fieldInput, { color: colors.foreground }]}
           {...p}
+          onFocus={(e) => {
+            reveal(ref);
+            p.onFocus?.(e);
+          }}
           value={handle ? String(p.value ?? "").replace(/^@/, "") : p.value}
           onChangeText={(t) => p.onChangeText?.(handle ? t.replace(/^@/, "").trim() : t)}
         />
+        {check && check.state !== "idle" ? (
+          check.state === "checking" ? (
+            <ActivityIndicator size="small" color={colors.mutedForeground} />
+          ) : (
+            <Feather name={check.state === "ok" ? "check-circle" : "x-circle"} size={18} color={tone} />
+          )
+        ) : null}
       </View>
+      {check?.state === "bad" ? <Text style={[st.checkMsg, { color: tone }]}>{check.msg}</Text> : null}
+      {check?.state === "ok" ? <Text style={[st.checkMsg, { color: tone }]}>Found {check.msg}</Text> : null}
     </View>
   );
 }
@@ -685,6 +767,7 @@ const st = StyleSheet.create({
   fieldLabel: { fontFamily: MONO, fontSize: 10, letterSpacing: 1.4 },
   fieldAt: { fontSize: 16, fontFamily: "Inter_600SemiBold", marginRight: 1 },
   fieldInput: { flex: 1, fontSize: 16, fontFamily: "Inter_600SemiBold", paddingVertical: 6 },
+  checkMsg: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
 
   btn: { height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
   btnText: { fontSize: 15.5, fontFamily: "Inter_700Bold" },

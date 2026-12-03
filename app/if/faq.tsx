@@ -35,6 +35,7 @@ const COVER_STEPS = [
 ];
 const COVER_FAQ: QA[] = [
   { q: "What is cover?", a: "Protection for your dollar coins. Stablecoins are meant to stay at $1, but they can slip. Cover pays you if the one you pick drops below $0.97 before it ends." },
+  { q: "How much cover do I need?", a: "Tell Cover how much of the coin you hold. It shows what a slip to $0.90 would cost you, and the amount to pay so the payout makes that back. One tap fills it in." },
   { q: "How much do I get if it slips?", a: "It depends on the chance the market gives it. The less likely a slip looks, the more each dollar you pay brings back. The screen shows exactly what you’d get before you slide." },
   { q: "Who decides if it slipped?", a: "Nobody. It settles itself from Pyth’s price feed on Solana when the cover ends. If the price was below $0.97, cover pays." },
   { q: "What if the coin holds?", a: "The cover simply ends and you don’t pay anything more. What you paid was the cost of being covered." },

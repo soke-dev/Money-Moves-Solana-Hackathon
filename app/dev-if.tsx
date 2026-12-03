@@ -76,6 +76,10 @@ function Preview() {
       mine: async () => MINE,
       balance: async () => ({ address: "demo", usd: 176.4 }),
       topUp: async () => ({ usd: 200 }),
+      person: async (u: string) => {
+        if (["tolu", "ada"].includes(u.toLowerCase())) return { username: u.toLowerCase() };
+        throw { response: { data: { error: "We couldn’t find that username." } } };
+      },
       events: async () => EVENTS,
       quote: async (_m: string, _s: string, stake: number) => ({ price: 0.52, shares: stake / 0.52, winsUsd: (stake * 0.98) / 0.52 }),
     });

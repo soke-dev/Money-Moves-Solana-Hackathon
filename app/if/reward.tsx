@@ -1,7 +1,7 @@
 /** Reward a goal: money locked on chain, theirs when they pull it off. */
 import React, { useState } from "react";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, FieldRow, Group, IfScreen, Label, Pills, Steps, useIfFlow } from "@/components/if/ui";
+import { AmountInput, FieldRow, Group, IfScreen, Label, Pills, Steps, useIfFlow, useUserCheck } from "@/components/if/ui";
 import { money, movesIf } from "@/services/moves-if";
 
 const WHEN = [
@@ -26,7 +26,10 @@ export default function NewReward() {
   const [by, setBy] = useState("1w");
   const [slideKey, setSlideKey] = useState(0);
   const amt = Number(amount) || 0;
-  const ready = to.length > 1 && amt >= 1 && condition.trim().length >= 3;
+  const toCheck = useUserCheck(to);
+  const refCheck = useUserCheck(referee);
+  const namesOk = toCheck.state === "ok" && (!referee || refCheck.state === "ok");
+  const ready = namesOk && amt >= 1 && condition.trim().length >= 3;
   const them = to ? `@${to}` : "They";
 
   if (flow.view) return <>{flow.view}</>;
@@ -53,11 +56,11 @@ export default function NewReward() {
     <IfScreen
       eyebrow="REWARD A GOAL"
       title="Back someone’s goal"
-      footer={<SlideToConfirm label={ready ? `Slide to lock ${money(amt)}` : to.length < 2 ? "Who is it for?" : condition.trim().length < 3 ? "Add the goal" : "Add an amount"} onConfirm={lock} disabled={!ready} resetKey={slideKey} />}
+      footer={<SlideToConfirm label={ready ? `Slide to lock ${money(amt)}` : to.length < 2 ? "Who is it for?" : !namesOk ? (toCheck.state === "checking" || refCheck.state === "checking" ? "Checking usernames…" : "Check the username") : condition.trim().length < 3 ? "Add the goal" : "Add an amount"} onConfirm={lock} disabled={!ready} resetKey={slideKey} />}
     >
       <Label>FOR</Label>
       <Group>
-        <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={to} onChangeText={setTo} />
+        <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={to} onChangeText={setTo} check={toCheck} />
       </Group>
 
       <Label>THEY GET</Label>
@@ -67,7 +70,7 @@ export default function NewReward() {
       <Pills options={IDEAS} value={IDEAS.some((i) => i.id === condition) ? condition : null} onChange={setCondition} />
       <Group style={{ marginTop: 10 }}>
         <FieldRow label="OR IN YOUR OWN WORDS" placeholder="finish the logo by Friday" value={condition} onChangeText={setCondition} maxLength={140} multiline />
-        <FieldRow label="REFEREE, IF YOU DISAGREE (OPTIONAL)" handle placeholder="ada" value={referee} onChangeText={setReferee} />
+        <FieldRow label="REFEREE, IF YOU DISAGREE (OPTIONAL)" handle placeholder="ada" value={referee} onChangeText={setReferee} check={refCheck} />
       </Group>
 
       <Label>DECIDE BY</Label>
