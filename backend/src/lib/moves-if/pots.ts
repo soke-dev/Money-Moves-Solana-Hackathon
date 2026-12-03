@@ -174,6 +174,7 @@ export async function preparePot(businessId: string, businessName: string, owner
   } else if (a.action === "create") {
     const endsAt = new Date(a.endsAt);
     if (!(endsAt.getTime() > Date.now() + 10 * 60_000)) throw new Error("Pick an end time at least 10 minutes from now.");
+    if (endsAt.getTime() > Date.now() + 29.9 * 86400_000) throw new Error("Pick an end time within 30 days.");
     const legs =
       a.settle === "owner"
         ? a.legs.map((label) => ({ label: label.trim(), mode: P.MODE_OWNER, above: true, line: 0, feed: "" })).filter((l) => l.label)
