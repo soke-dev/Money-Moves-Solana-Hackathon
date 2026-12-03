@@ -203,7 +203,7 @@ function BetView({ bet, pos, busy, quick, run }: { bet: IfBet; pos?: IfPosition;
 
 function RewardView({ r, busy, quick, run }: { r: IfReward; busy: string | null; quick: Quick; run: Run }) {
   const windowEnds = r.claimedAt ? new Date(new Date(r.claimedAt).getTime() + r.disputeSecs * 1000) : null;
-  const stage = r.status === "OPEN" ? 0 : r.status === "CLAIMED" || r.status === "DISPUTED" ? 1 : 2;
+  const stage = r.status === "OPEN" ? 0 : r.status === "CLAIMED" || r.status === "DISPUTED" ? 1 : 3;
   return (
     <>
       <Label>THE REWARD</Label>
@@ -218,6 +218,7 @@ function RewardView({ r, busy, quick, run }: { r: IfReward; busy: string | null;
 
       <Label>WHERE IT STANDS</Label>
       <Steps
+        current={stage}
         steps={[
           { title: stage > 0 ? `${r.recipient} said it’s done` : `Waiting for ${r.recipient}`, sub: stage > 0 ? undefined : "They tap “I did it” when they’ve done it." },
           { title: r.status === "DISPUTED" ? `With ${r.referee ?? "nobody"} to decide` : "48 hours to object", sub: r.status === "DISPUTED" ? undefined : `${r.sender} can confirm now, or let it pay itself.` },

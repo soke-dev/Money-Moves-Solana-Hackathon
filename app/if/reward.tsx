@@ -53,7 +53,7 @@ export default function NewReward() {
     <IfScreen
       eyebrow="REWARD A GOAL"
       title="Back someone’s goal"
-      footer={<SlideToConfirm label={ready ? `Slide to lock ${money(amt)}` : "Add who it’s for and the goal"} onConfirm={lock} disabled={!ready} resetKey={slideKey} />}
+      footer={<SlideToConfirm label={ready ? `Slide to lock ${money(amt)}` : to.length < 2 ? "Who is it for?" : condition.trim().length < 3 ? "Add the goal" : "Add an amount"} onConfirm={lock} disabled={!ready} resetKey={slideKey} />}
     >
       <Label>FOR</Label>
       <Group>
@@ -76,7 +76,7 @@ export default function NewReward() {
       <Label>HOW IT PAYS</Label>
       <Steps
         steps={[
-          { title: `${them} taps “I did it”`, sub: "Any time before the deadline." },
+          { title: to ? `${them} taps “I did it”` : "They tap “I did it”", sub: "Any time before the deadline." },
           { title: "You have 48 hours to say otherwise", sub: "Confirm, or say nothing, and it’s paid to them." },
           { title: referee ? `Disagree, and @${referee} decides` : "Disagree, and it stays locked", sub: referee ? "The referee only picks who gets it. They can’t move the money." : "Then it comes back to you at the deadline." },
           { title: "Not done in time?", sub: `The ${money(amt)} comes back to you.` },

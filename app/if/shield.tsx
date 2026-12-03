@@ -56,7 +56,7 @@ export default function Cover() {
     <IfScreen
       eyebrow="STABLECOIN COVER"
       title="Cover your dollars"
-      footer={<SlideToConfirm label={pick && p >= 0.5 ? `Slide to cover for ${money(p)}` : "Pick a coin to cover"} onConfirm={buy} disabled={!pick || p < 0.5} resetKey={slideKey} />}
+      footer={<SlideToConfirm label={pick && p >= 0.5 ? `Slide to cover for ${money(p)}` : !pick ? "Pick a coin first" : "Add an amount"} onConfirm={buy} disabled={!pick || p < 0.5} resetKey={slideKey} />}
     >
       <Rise i={1}>
         <View style={s.hero}>

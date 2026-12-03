@@ -115,7 +115,7 @@ export function PracticeTag() {
   return (
     <View style={[st.tag, { borderColor: colors.warning + "55" }]}>
       <View style={[st.tagDot, { backgroundColor: colors.warning }]} />
-      <Text style={[st.tagText, { color: colors.warning }]}>PRACTICE MONEY · SOLANA DEVNET</Text>
+      <Text style={[st.tagText, { color: colors.warning }]}>PRACTICE MONEY · DEVNET</Text>
     </View>
   );
 }
@@ -281,15 +281,19 @@ export function AmountInput({ value, onChange, presets, caption }: { value: stri
   const colors = useColors();
   return (
     <View style={[st.amountWrap, { backgroundColor: colors.card }]}>
+      {/* The figure is plain text, so it sits centred the same on every phone;
+          an invisible input over it takes the typing. */}
       <View style={st.amountRow}>
         <Text style={[st.amountSign, { color: colors.mutedForeground }]}>$</Text>
+        <Text style={[st.amount, { color: value ? colors.foreground : colors.mutedForeground }]} numberOfLines={1}>
+          {value || "0"}
+        </Text>
         <TextInput
           value={value}
-          onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, ""))}
+          onChangeText={(t) => onChange(t.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
           keyboardType="decimal-pad"
-          style={[st.amount, { color: colors.foreground }]}
-          placeholder="0"
-          placeholderTextColor={colors.mutedForeground}
+          style={st.amountInput}
+          caretHidden
           maxLength={7}
           accessibilityLabel="Amount in dollars"
         />
@@ -362,20 +366,27 @@ export function Note({ text, tone = "info", icon }: { text: string; tone?: "info
 }
 
 /** How something plays out, as numbered steps on a line. */
-export function Steps({ steps }: { steps: { title: string; sub?: string }[] }) {
+export function Steps({ steps, current }: { steps: { title: string; sub?: string }[]; current?: number }) {
   const colors = useColors();
+  const state = (i: number) => (current === undefined ? "plain" : i < current ? "done" : i === current ? "now" : "next");
   return (
     <View style={{ paddingHorizontal: 4 }}>
       {steps.map((s, i) => (
         <View key={i} style={{ flexDirection: "row", gap: 14 }}>
           <View style={{ alignItems: "center", width: 22 }}>
-            <View style={[st.stepDot, { borderColor: colors.primary }]}>
-              <Text style={[st.stepNum, { color: colors.primary }]}>{i + 1}</Text>
-            </View>
+            {state(i) === "done" ? (
+              <View style={[st.stepDot, { borderColor: colors.primary, backgroundColor: colors.primary }]}>
+                <Feather name="check" size={12} color={colors.primaryForeground} />
+              </View>
+            ) : (
+              <View style={[st.stepDot, { borderColor: state(i) === "next" ? colors.border : colors.primary }]}>
+                <Text style={[st.stepNum, { color: state(i) === "next" ? colors.mutedForeground : colors.primary }]}>{i + 1}</Text>
+              </View>
+            )}
             {i < steps.length - 1 ? <View style={[st.stepLine, { backgroundColor: colors.border }]} /> : null}
           </View>
           <View style={{ flex: 1, paddingBottom: i < steps.length - 1 ? 16 : 0 }}>
-            <Text style={[st.stepTitle, { color: colors.foreground }]}>{s.title}</Text>
+            <Text style={[st.stepTitle, { color: state(i) === "next" ? colors.mutedForeground : colors.foreground }]}>{s.title}</Text>
             {s.sub ? <Text style={[st.stepSub, { color: colors.mutedForeground }]}>{s.sub}</Text> : null}
           </View>
         </View>
@@ -455,7 +466,7 @@ export function Tile({ kind, status, title, sub, onPress, lit, height = 148 }: {
     </>
   );
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.85 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [{ flex: 1, minWidth: 0 }, pressed && { opacity: 0.85 }]}>
       {lit ? (
         <LinearGradient colors={wash} locations={[0, 0.55, 1]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={[st.tile, { height }]}>
           {body}
@@ -563,7 +574,7 @@ export function useIfFlow() {
 // ── styles ────────────────────────────────────────────────────────────────────
 
 const st = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, overflow: "hidden" },
   pattern: { position: "absolute", top: 0, left: 0, right: 0 },
   head: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16 },
   back: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
@@ -602,7 +613,8 @@ const st = StyleSheet.create({
   amountWrap: { borderRadius: 22, paddingTop: 18, paddingBottom: 14, paddingHorizontal: 16, alignItems: "center" },
   amountRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center" },
   amountSign: { fontSize: 26, fontFamily: "Inter_700Bold", marginTop: 8, marginRight: 2 },
-  amount: { fontSize: 50, lineHeight: 60, fontFamily: "Inter_800ExtraBold", letterSpacing: -2, minWidth: 60, textAlign: "center", padding: 0 },
+  amount: { fontSize: 50, lineHeight: 60, fontFamily: "Inter_800ExtraBold", letterSpacing: -2 },
+  amountInput: { ...StyleSheet.absoluteFillObject, opacity: 0.011, color: "transparent", fontSize: 50 },
   amountCaption: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1, marginTop: 2 },
   presets: { flexDirection: "row", gap: 8, marginTop: 14, alignSelf: "stretch" },
   preset: { flex: 1, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center" },

@@ -90,7 +90,7 @@ export default function NewBet() {
     <IfScreen
       eyebrow="BACK A CALL"
       title={mode === "PUBLIC" ? "Pick your side" : "Settle it with a friend"}
-      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" ? "Pick a side and who you’re against" : "Write the call and who you’re against"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
+      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" && !leg ? "Pick a side first" : mode === "PERSONAL" && condition.trim().length < 3 ? "Write the call first" : opponent.length < 2 ? "Who are you against?" : "Add an amount"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
     >
       <Segment
         options={[

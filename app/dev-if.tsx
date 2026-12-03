@@ -1,0 +1,84 @@
+import React, { useEffect, useState } from "react";
+import { Platform, View } from "react-native";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { movesIf, IfEvent, IfMine } from "@/services/moves-if";
+import Hub from "./if/index";
+import Bet from "./if/bet";
+import Reward from "./if/reward";
+import Cover from "./if/shield";
+import Detail from "./if/detail";
+
+/**
+ * Development only: the Moves If screens with sample data, so the design can
+ * be checked without a tester account. /dev-if?screen=hub|bet|reward|cover|detail
+ * (detail takes &kind=bet|reward|position&id=…). In a store build it goes Home.
+ */
+export default function DevIf() {
+  if (!__DEV__) return <Redirect href="/" />;
+  return <Preview />;
+}
+
+const soon = (h: number) => new Date(Date.now() + h * 3600e3).toISOString();
+const EVENTS: IfEvent[] = [
+  {
+    eventKey: "ars-che",
+    title: "Arsenal vs Chelsea",
+    category: "SPORT",
+    endsAt: soon(50),
+    source: "the official result",
+    status: "OPEN",
+    legs: [
+      { marketId: "m1", label: "Arsenal win", yes: 0.52, winningSide: null, status: "OPEN" },
+      { marketId: "m2", label: "Draw", yes: 0.24, winningSide: null, status: "OPEN" },
+      { marketId: "m3", label: "Chelsea win", yes: 0.24, winningSide: null, status: "OPEN" },
+    ],
+  },
+  { eventKey: "btc", title: "Bitcoin on Friday", category: "CRYPTO", endsAt: soon(70), source: "Pyth BTC/USD", status: "OPEN", legs: [{ marketId: "m4", label: "Above $100,000", yes: 0.41, winningSide: null, status: "OPEN" }] },
+  {
+    eventKey: "peg",
+    title: "Stablecoin cover, December",
+    category: "PEG",
+    endsAt: soon(28 * 24),
+    source: "Pyth price feed",
+    status: "OPEN",
+    legs: [
+      { marketId: "m5", label: "USDT breaks $0.97", yes: 0.02, winningSide: null, status: "OPEN" },
+      { marketId: "m6", label: "USDC breaks $0.97", yes: 0.01, winningSide: null, status: "OPEN" },
+    ],
+  },
+];
+const MINE: IfMine = {
+  bets: [
+    { id: "b1", kind: "PUBLIC", condition: "Arsenal beat Chelsea", stake: 20, deadline: soon(50), status: "ACTIVE", role: "creator", creator: "@soke", opponent: "@tolu", referee: null, myTap: null, taps: { creator: null, opponent: null, referee: null }, winner: null },
+    { id: "b2", kind: "PERSONAL", condition: "Tolu delivers the logo by Friday", stake: 10, deadline: soon(30), status: "ACTIVE", role: "creator", creator: "@soke", opponent: "@tolu", referee: "@ada", myTap: null, taps: { creator: null, opponent: null, referee: null }, winner: null },
+    { id: "b3", kind: "PERSONAL", condition: "Ada runs 10k under an hour", stake: 15, deadline: soon(-40), status: "SETTLED", role: "opponent", creator: "@ada", opponent: "@soke", referee: null, myTap: "opponent", taps: { creator: "opponent", opponent: "opponent", referee: null }, winner: "opponent" },
+  ],
+  rewards: [
+    { id: "r1", condition: "Pass the exams", amount: 50, deadline: soon(20 * 24), status: "CLAIMED", claimedAt: new Date(Date.now() - 6 * 3600e3).toISOString(), disputeSecs: 48 * 3600, role: "sender", sender: "@soke", recipient: "@tolu", referee: "@ada" },
+  ],
+  positions: [
+    { id: "p1", kind: "BET", betId: "b1", title: "Arsenal win", side: "yes", stake: 20, shares: 37.6, worth: 24.8, ifRight: 37.6, cashed: 0, won: 0, status: "OPEN", endsAt: soon(50) },
+    { id: "p2", kind: "SHIELD", betId: null, title: "USDT breaks $0.97", side: "yes", stake: 3, shares: 120, worth: 2.6, ifRight: 120, cashed: 0, won: 0, status: "OPEN", endsAt: soon(28 * 24) },
+  ],
+};
+
+function Preview() {
+  const { screen = "hub" } = useLocalSearchParams<{ screen?: string }>();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const keep = { ...movesIf };
+    Object.assign(movesIf, {
+      mine: async () => MINE,
+      balance: async () => ({ address: "demo", usd: 176.4 }),
+      topUp: async () => ({ usd: 200 }),
+      events: async () => EVENTS,
+      quote: async (_m: string, _s: string, stake: number) => ({ price: 0.52, shares: stake / 0.52, winsUsd: (stake * 0.98) / 0.52 }),
+    });
+    setReady(true);
+    return () => void Object.assign(movesIf, keep);
+  }, []);
+  if (!ready) return null;
+  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : <Hub />;
+  // On the web, a phone-width frame (browsers won't always go that narrow).
+  return Platform.OS === "web" ? <View style={{ width: 390, flex: 1, overflow: "hidden" }}>{body}</View> : body;
+}

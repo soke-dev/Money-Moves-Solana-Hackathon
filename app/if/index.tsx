@@ -81,12 +81,16 @@ export default function MovesIfHome() {
       <Rise i={1}>
         <View style={s.balance}>
           <Text style={[s.balLabel, { color: colors.mutedForeground }]}>PRACTICE BALANCE</Text>
-          <Text style={[s.balValue, { color: colors.foreground }]}>{bal == null ? "…" : money(bal)}</Text>
-          <View style={s.balFoot}>
-            <PracticeTag />
+          <View style={s.balRow}>
+            <Text style={[s.balValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              {bal == null ? "…" : money(bal)}
+            </Text>
             <Pressable onPress={refill} disabled={busy} style={({ pressed }) => [s.refill, { backgroundColor: colors.card }, pressed && { opacity: 0.7 }]}>
               <Text style={[s.refillText, { color: colors.foreground }]}>{busy ? "Refilling…" : "Refill to $200"}</Text>
             </Pressable>
+          </View>
+          <View style={{ marginTop: 10 }}>
+            <PracticeTag />
           </View>
         </View>
       </Rise>
@@ -96,7 +100,7 @@ export default function MovesIfHome() {
           <Tile kind="call" lit status="SPORT · PRICES · FRIENDS" title="Back a call" sub="Take a side. Sell early if you change your mind." onPress={() => router.push("/if/bet" as any)} height={140} />
         </View>
         <View style={{ flexDirection: "row", gap: 12 }}>
-          <Tile kind="reward" status="FOR SOMEONE" title="Reward a goal" sub="Theirs when they pull it off" onPress={() => router.push("/if/reward" as any)} />
+          <Tile kind="reward" status="FOR SOMEONE" title="Reward" sub="Theirs when they hit a goal" onPress={() => router.push("/if/reward" as any)} />
           <Tile kind="cover" status="STABLECOINS" title="Cover" sub="Paid if a dollar coin slips" onPress={() => router.push("/if/shield" as any)} />
         </View>
       </Rise>
@@ -144,9 +148,9 @@ export default function MovesIfHome() {
 const s = StyleSheet.create({
   balance: { marginTop: 22 },
   balLabel: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8 },
-  balValue: { fontSize: 46, lineHeight: 54, fontFamily: "Inter_800ExtraBold", letterSpacing: -2, marginTop: 6 },
-  balFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 10 },
-  refill: { height: 34, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  balValue: { flex: 1, fontSize: 46, lineHeight: 54, fontFamily: "Inter_800ExtraBold", letterSpacing: -2 },
+  balRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 6 },
+  refill: { height: 34, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", marginBottom: 8 },
   refillText: { fontSize: 13, fontFamily: "Inter_700Bold" },
   count: { fontFamily: MONO, fontSize: 10.5 },
   empty: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 22, padding: 16 },
