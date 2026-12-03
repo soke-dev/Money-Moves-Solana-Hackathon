@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
 import { TokenLogo } from "@/components/TokenLogo";
@@ -99,11 +99,9 @@ export default function Cover() {
 
   return (
     <IfScreen
-      title="Cover"
       onRefresh={loadMine}
       footer={<SlideToConfirm label={pick && p >= 0.5 ? `Slide to cover for ${money(p)}` : !pick ? "Pick a coin first" : "Add an amount"} onConfirm={buy} disabled={!pick || p < 0.5} resetKey={slideKey} />}
     >
-      <Body style={{ marginTop: 4 }}>Get paid if a dollar coin slips below $0.97.</Body>
 
       {/* What you're covered for */}
       <Rise i={1}>
@@ -119,12 +117,20 @@ export default function Cover() {
             {open.length ? `Paid out if a coin slips, across ${open.length} cover${open.length === 1 ? "" : "s"}` : "Nothing covered yet"}
           </Text>
           <View style={[s.heroFoot, { borderTopColor: colors.border }]}>
-            <Text style={[s.heroBal, { color: colors.mutedForeground }]}>
-              Balance <Text style={{ color: colors.foreground, fontFamily: "Inter_700Bold" }}>{bal == null ? "…" : money(bal)}</Text>
-            </Text>
-            <Pressable onPress={refill} disabled={refilling} hitSlop={8} style={s.refill}>
-              <Feather name="plus" size={13} color={colors.primary} />
-              <Text style={[s.refillText, { color: colors.primary }]}>{refilling ? "Adding…" : "Refill to $200"}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.heroBalK, { color: colors.mutedForeground }]}>Balance</Text>
+              <Text style={[s.heroBal, { color: colors.foreground }]}>{bal == null ? "…" : money(bal)}</Text>
+            </View>
+            {/* Refill to $200 */}
+            <Pressable
+              onPress={refill}
+              disabled={refilling}
+              accessibilityRole="button"
+              accessibilityLabel="Refill to $200"
+              hitSlop={6}
+              style={({ pressed }) => [s.tap, { backgroundColor: colors.foreground }, (pressed || refilling) && { opacity: 0.6 }]}
+            >
+              <MaterialCommunityIcons name="faucet" size={20} color={colors.background} />
             </Pressable>
           </View>
         </LinearGradient>
@@ -213,15 +219,15 @@ export default function Cover() {
 }
 
 const s = StyleSheet.create({
-  hero: { marginTop: 20, borderRadius: 26, padding: 20, overflow: "hidden" },
+  hero: { marginTop: 8, borderRadius: 26, padding: 20, overflow: "hidden" },
   heroArt: { position: "absolute", right: -26, top: -20 },
   heroLabel: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8 },
   heroValue: { fontSize: 44, lineHeight: 52, fontFamily: "Inter_800ExtraBold", letterSpacing: -2, marginTop: 6 },
   heroSub: { fontSize: 13, fontFamily: "Inter_500Medium", marginTop: 2 },
   heroFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
-  heroBal: { fontSize: 13.5, fontFamily: "Inter_500Medium" },
-  refill: { flexDirection: "row", alignItems: "center", gap: 4 },
-  refillText: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  heroBalK: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  heroBal: { fontSize: 17, fontFamily: "Inter_800ExtraBold", marginTop: 2 },
+  tap: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
 
   coins: { flexDirection: "row", gap: 12 },
   coin: { flex: 1, minWidth: 0, borderRadius: 22, padding: 16, borderWidth: 1.5 },

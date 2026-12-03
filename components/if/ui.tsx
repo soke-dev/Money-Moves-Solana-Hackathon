@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Image,
   Keyboard,
   Platform,
   Pressable,
@@ -62,7 +63,7 @@ export function IfScreen({
   right,
 }: {
   eyebrow?: string;
-  title: string;
+  title?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   onRefresh?: () => void;
@@ -103,10 +104,12 @@ export function IfScreen({
         showsVerticalScrollIndicator={false}
         refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}
       >
-        <Rise>
-          {eyebrow ? <Text style={[st.eyebrow, { color: colors.primary }]}>{eyebrow}</Text> : null}
-          <Text style={[st.title, { color: colors.foreground }]}>{title}</Text>
-        </Rise>
+        {eyebrow || title ? (
+          <Rise>
+            {eyebrow ? <Text style={[st.eyebrow, { color: colors.primary }]}>{eyebrow}</Text> : null}
+            {title ? <Text style={[st.title, { color: colors.foreground }]}>{title}</Text> : null}
+          </Rise>
+        ) : null}
         {children}
       </ScrollView>
       {footer && !typing ? (
@@ -423,6 +426,15 @@ export function Steps({ steps, current }: { steps: { title: string; sub?: string
 export function Art({ kind, size = 120, opacity = 1 }: { kind: "call" | "friends" | "reward" | "cover" | "if"; size?: number; opacity?: number }) {
   const colors = useColors();
   const c = colors.primary;
+  // Moves If and Cover have their own marks, tinted to the theme.
+  if (kind === "if" || kind === "cover") {
+    return (
+      <Image
+        source={kind === "if" ? require("@/assets/images/forecasts.png") : require("@/assets/images/protection.png")}
+        style={{ width: size * 0.86, height: size * 0.86, margin: size * 0.07, tintColor: c, opacity, resizeMode: "contain" }}
+      />
+    );
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" opacity={opacity}>
       {kind === "call" ? (

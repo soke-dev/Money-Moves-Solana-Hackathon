@@ -6,7 +6,7 @@ import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
@@ -16,9 +16,9 @@ import { IfEvent, IfMine, isFinished, money, movesIf, pct, statusLabel } from "@
 type Item = { key: string; href: string; title: string; people: string[]; sub: string; amount: number; status: string };
 
 const START = [
-  { kind: "call" as const, href: "/if/bet", title: "Back a call", body: "Pick a side on a match or a price. Sell it back any time before the end.", eg: "Arsenal beat Chelsea · $20 vs @tolu" },
-  { kind: "friends" as const, href: "/if/bet?mode=friends", title: "Settle it with a friend", body: "Anything you two disagree on. Agree on the winner, or let a referee decide.", eg: "Tolu ships the logo by Friday · $10 each" },
-  { kind: "reward" as const, href: "/if/reward", title: "Reward a goal", body: "Lock money for someone. It’s theirs the moment they pull it off.", eg: "Pass the exams · $50 for @tolu" },
+  { kind: "call" as const, href: "/if/bet", title: "Back a call", body: "Pick a side on a match or a price, and sell it back any time before the end." },
+  { kind: "friends" as const, href: "/if/bet?mode=friends", title: "Settle it with a friend", body: "Anything you two disagree on. Agree on the winner, or let a referee decide." },
+  { kind: "reward" as const, href: "/if/reward", title: "Reward a goal", body: "Lock money for someone. It’s theirs the moment they pull it off." },
 ];
 
 export default function MovesIfHome() {
@@ -88,23 +88,28 @@ export default function MovesIfHome() {
   const wash: readonly [string, string] = isDark ? ["#1d3110", colors.card] : ["#dff3c4", colors.card];
 
   return (
-    <IfScreen title="Moves If" onRefresh={load}>
-      <Body style={{ marginTop: 4 }}>Money that moves when something happens.</Body>
+    <IfScreen onRefresh={load}>
 
       {/* Balance, and what's riding on it */}
       <Rise i={1}>
         <LinearGradient colors={wash} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
-          <View style={s.heroArt} pointerEvents="none">
-            <Art kind="if" size={150} opacity={isDark ? 0.16 : 0.22} />
-          </View>
           <Text style={[s.heroLabel, { color: colors.mutedForeground }]}>BALANCE</Text>
-          <Text style={[s.heroValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
-            {bal == null ? "…" : money(bal)}
-          </Text>
-          <Pressable onPress={refill} disabled={busy} style={({ pressed }) => [s.refill, { backgroundColor: colors.foreground }, pressed && { opacity: 0.8 }]}>
-            <Feather name="plus" size={14} color={colors.background} />
-            <Text style={[s.refillText, { color: colors.background }]}>{busy ? "Adding…" : "Refill to $200"}</Text>
-          </Pressable>
+          <View style={s.heroRow}>
+            <Text style={[s.heroValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              {bal == null ? "…" : money(bal)}
+            </Text>
+            {/* Refill to $200 */}
+            <Pressable
+              onPress={refill}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Refill to $200"
+              hitSlop={6}
+              style={({ pressed }) => [s.tap, { backgroundColor: colors.foreground }, (pressed || busy) && { opacity: 0.6 }]}
+            >
+              <MaterialCommunityIcons name="faucet" size={22} color={colors.background} />
+            </Pressable>
+          </View>
           <View style={[s.stats, { borderTopColor: colors.border }]}>
             {[
               { k: "In play", v: String(live.length) },
@@ -124,27 +129,26 @@ export default function MovesIfHome() {
 
       {err ? <Note tone="error" text={err} /> : null}
 
-      {/* Ways to start, swiped through */}
+      {/* Ways to start, one a row */}
       <Label>START SOMETHING</Label>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={CARD_W + 12} decelerationRate="fast" contentContainerStyle={s.rail} style={s.railWrap}>
-        {START.map((c) => (
-          <Pressable key={c.title} onPress={() => router.push(c.href as any)} style={({ pressed }) => [s.start, { backgroundColor: colors.card }, pressed && { opacity: 0.85 }]}>
-            <View style={s.startTop}>
-              <Art kind={c.kind} size={56} />
-              <View style={[s.go, { backgroundColor: colors.primary }]}>
-                <Feather name="arrow-up-right" size={16} color={colors.primaryForeground} />
+      <View style={{ gap: 10 }}>
+        {START.map((c, i) => (
+          <Rise i={i + 2} key={c.title}>
+            <Pressable onPress={() => router.push(c.href as any)} style={({ pressed }) => [s.start, { backgroundColor: colors.card }, pressed && { opacity: 0.8 }]}>
+              <Art kind={c.kind} size={44} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[s.startTitle, { color: colors.foreground }]} numberOfLines={1}>
+                  {c.title}
+                </Text>
+                <Text style={[s.startBody, { color: colors.mutedForeground }]} numberOfLines={2}>
+                  {c.body}
+                </Text>
               </View>
-            </View>
-            <Text style={[s.startTitle, { color: colors.foreground }]}>{c.title}</Text>
-            <Text style={[s.startBody, { color: colors.mutedForeground }]}>{c.body}</Text>
-            <View style={[s.eg, { borderTopColor: colors.border }]}>
-              <Text style={[s.egText, { color: colors.mutedForeground }]} numberOfLines={1}>
-                {c.eg}
-              </Text>
-            </View>
-          </Pressable>
+              <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
+            </Pressable>
+          </Rise>
         ))}
-      </ScrollView>
+      </View>
 
       {/* Calls open right now: tap a side to back it */}
       {events.length ? (
@@ -240,14 +244,13 @@ function PlayRow({ it, onPress, quiet }: { it: Item; onPress: () => void; quiet?
   );
 }
 
-const CARD_W = 248;
 const s = StyleSheet.create({
-  hero: { marginTop: 20, borderRadius: 26, padding: 20, overflow: "hidden" },
+  hero: { marginTop: 8, borderRadius: 26, padding: 20, overflow: "hidden" },
   heroArt: { position: "absolute", right: -30, top: -26 },
   heroLabel: { fontFamily: MONO, fontSize: 10.5, letterSpacing: 1.8 },
-  heroValue: { fontSize: 44, lineHeight: 52, fontFamily: "Inter_800ExtraBold", letterSpacing: -2, marginTop: 6 },
-  refill: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", height: 34, paddingHorizontal: 14, borderRadius: 999, marginTop: 12 },
-  refillText: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  heroRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 },
+  heroValue: { flex: 1, fontSize: 44, lineHeight: 52, fontFamily: "Inter_800ExtraBold", letterSpacing: -2 },
+  tap: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   stats: { flexDirection: "row", marginTop: 18, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   stat: { flex: 1, paddingHorizontal: 10 },
   statV: { fontSize: 17, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.4 },
@@ -255,13 +258,9 @@ const s = StyleSheet.create({
 
   railWrap: { marginHorizontal: -16 },
   rail: { gap: 12, paddingHorizontal: 16 },
-  start: { width: CARD_W, borderRadius: 24, padding: 18, minHeight: 226 },
-  startTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 },
-  go: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  startTitle: { fontSize: 18, fontFamily: "Inter_800ExtraBold", letterSpacing: -0.4 },
-  startBody: { fontSize: 13, lineHeight: 18.5, fontFamily: "Inter_400Regular", marginTop: 6, flex: 1 },
-  eg: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 14, paddingTop: 10 },
-  egText: { fontFamily: MONO, fontSize: 10.5 },
+  start: { flexDirection: "row", alignItems: "center", gap: 14, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 14 },
+  startTitle: { fontSize: 16, fontFamily: "Inter_700Bold", letterSpacing: -0.2 },
+  startBody: { fontSize: 13, lineHeight: 18, fontFamily: "Inter_400Regular", marginTop: 3 },
 
   market: { width: 232, borderRadius: 22, padding: 16 },
   marketWhen: { fontFamily: MONO, fontSize: 10, letterSpacing: 1.2 },
