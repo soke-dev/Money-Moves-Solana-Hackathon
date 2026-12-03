@@ -25,6 +25,7 @@ const opAta = (owner: PublicKey) =>
 /** The creator backs YES in a market leg; the opponent will take NO. */
 export async function createPublicBet(userId: string, a: { marketRowId: string; opponent: string; stakeUsd: number }) {
   const market = await prisma.ifMarket.findUniqueOrThrow({ where: { id: a.marketRowId } });
+  if (market.category === "BUSINESS") throw new Error("That market isn't available.");
   if (market.status !== "OPEN" || market.endsAt.getTime() < Date.now() + 60_000) throw new Error("That market has closed.");
   const opp = await personByUsername(a.opponent);
   if (opp.id === userId) throw new Error("Pick someone else to bet against.");

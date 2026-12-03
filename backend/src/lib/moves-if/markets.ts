@@ -165,6 +165,8 @@ export async function openMarket(a: {
 /** Operator: settles a market after it ends. */
 export async function resolveMarket(marketRowId: string, side: "yes" | "no") {
   const row = await prisma.ifMarket.findUniqueOrThrow({ where: { id: marketRowId } });
+  // A business's own predictions are settled by the business or by Pyth, never by us.
+  if (row.category === "BUSINESS") throw new Error("The business settles this one.");
   if (row.status === "RESOLVED") return row;
   if (row.endsAt.getTime() > Date.now()) throw new Error("This market hasn't ended yet.");
   const c = operatorClient();
@@ -185,9 +187,6 @@ export async function resolveMarket(marketRowId: string, side: "yes" | "no") {
   for (const step of [() => c.send.claimLpResiduals(pda), () => c.send.claimWinnings(pda)]) {
     await step().catch((e: any) => console.warn("[MOVES-IF] operator claim after resolve:", e?.message?.split("\n")[0]));
   }
-  // Checkout predictions are held by the operator: winners are paid now.
-  const { payWinningPredictions } = await import("./predictions");
-  await payWinningPredictions(row.id);
   return updated;
 }
 

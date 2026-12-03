@@ -59,7 +59,7 @@ router.post("/balance/top-up", async (req: Request, res) => {
 /** Open events with live odds per leg. */
 router.get("/events", async (_req: Request, res) => {
   try {
-    const rows = await prisma.ifMarket.findMany({ where: { status: "OPEN", endsAt: { gt: new Date() } }, orderBy: { endsAt: "asc" }, take: 40 });
+    const rows = await prisma.ifMarket.findMany({ where: { status: "OPEN", category: { not: "BUSINESS" }, endsAt: { gt: new Date() } }, orderBy: { endsAt: "asc" }, take: 40 });
     const prices: Record<string, number> = {};
     await Promise.all(
       rows.map(async (r) => {
