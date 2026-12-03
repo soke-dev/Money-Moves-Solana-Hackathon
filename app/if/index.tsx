@@ -10,7 +10,7 @@ import { useColors } from "@/hooks/useColors";
 import { Art, Body, Group, IfScreen, Label, ListRow, MONO, Note, PracticeTag, Rise, Tile } from "@/components/if/ui";
 import { IfMine, isFinished, money, movesIf, statusLabel } from "@/services/moves-if";
 
-type Item = { key: string; href: string; icon: "zap" | "users" | "flag" | "shield"; title: string; sub: string; right: string; status: string };
+type Item = { key: string; href: string; icon: "zap" | "users" | "flag"; title: string; sub: string; right: string; status: string };
 
 export default function MovesIfHome() {
   const colors = useColors();
@@ -68,9 +68,6 @@ export default function MovesIfHome() {
       right: money(r.amount),
       status: r.status,
     })),
-    ...(mine?.positions ?? [])
-      .filter((p) => p.kind === "SHIELD")
-      .map((p) => ({ key: `p-${p.id}`, href: `/if/detail?kind=position&id=${p.id}`, icon: "shield" as const, title: p.title, sub: `Pays ${money(p.ifRight)} if it happens`, right: money(p.stake), status: p.status })),
   ];
   const live = items.filter((i) => !isFinished(i.status));
   const done = items.filter((i) => isFinished(i.status));
@@ -95,14 +92,9 @@ export default function MovesIfHome() {
         </View>
       </Rise>
 
-      <Rise i={2} style={{ marginTop: 22, gap: 12 }}>
-        <View style={{ flexDirection: "row" }}>
-          <Tile kind="call" lit status="SPORT · PRICES · FRIENDS" title="Back a call" sub="Take a side. Sell early if you change your mind." onPress={() => router.push("/if/bet" as any)} height={140} />
-        </View>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Tile kind="reward" status="FOR SOMEONE" title="Reward" sub="Theirs when they hit a goal" onPress={() => router.push("/if/reward" as any)} />
-          <Tile kind="cover" status="STABLECOINS" title="Cover" sub="Paid if a dollar coin slips" onPress={() => router.push("/if/shield" as any)} />
-        </View>
+      <Rise i={2} style={{ marginTop: 22, flexDirection: "row", gap: 12 }}>
+        <Tile kind="call" lit status="SPORT · PRICES" title="Back a call" sub="Take a side, sell early if you like" onPress={() => router.push("/if/bet" as any)} />
+        <Tile kind="reward" status="FOR SOMEONE" title="Reward" sub="Theirs when they hit a goal" onPress={() => router.push("/if/reward" as any)} />
       </Rise>
 
       {err ? <Note tone="error" text={err} /> : null}
@@ -114,7 +106,7 @@ export default function MovesIfHome() {
             <Art kind="if" size={64} opacity={0.8} />
             <View style={{ flex: 1 }}>
               <Text style={[s.emptyTitle, { color: colors.foreground }]}>Nothing in play yet</Text>
-              <Body style={{ fontSize: 13 }}>Back a call, reward a goal or cover your dollars. It all shows here.</Body>
+              <Body style={{ fontSize: 13 }}>Back a call or reward someone’s goal. It all shows here.</Body>
             </View>
           </View>
         </Rise>

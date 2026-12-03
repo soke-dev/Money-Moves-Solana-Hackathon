@@ -562,7 +562,7 @@ export function useIfFlow() {
             ? { label: "Done", icon: "checkmark", onPress: () => (spec.done ? spec.done() : router.replace("/if" as any)) }
             : { label: "Try again", icon: "refresh", onPress: () => setSpec(null) }
         }
-        secondary={result.ok ? undefined : { label: "Back to Moves If", icon: "arrow-back", onPress: () => router.replace("/if" as any) }}
+        secondary={result.ok ? undefined : { label: "Go back", icon: "arrow-back", onPress: () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/finance" as any)) }}
         topPad={insets.top}
         bottomPad={insets.bottom}
       />

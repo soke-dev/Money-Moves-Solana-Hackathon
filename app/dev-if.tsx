@@ -7,10 +7,11 @@ import Bet from "./if/bet";
 import Reward from "./if/reward";
 import Cover from "./if/shield";
 import Detail from "./if/detail";
+import Finance from "./(tabs)/finance";
 
 /**
  * Development only: the Moves If screens with sample data, so the design can
- * be checked without a tester account. /dev-if?screen=hub|bet|reward|cover|detail
+ * be checked without a tester account. /dev-if?screen=hub|bet|reward|cover|detail|finance
  * (detail takes &kind=bet|reward|position&id=…). In a store build it goes Home.
  */
 export default function DevIf() {
@@ -68,6 +69,7 @@ function Preview() {
   useEffect(() => {
     const keep = { ...movesIf };
     Object.assign(movesIf, {
+      access: async () => ({ open: true }),
       mine: async () => MINE,
       balance: async () => ({ address: "demo", usd: 176.4 }),
       topUp: async () => ({ usd: 200 }),
@@ -78,7 +80,7 @@ function Preview() {
     return () => void Object.assign(movesIf, keep);
   }, []);
   if (!ready) return null;
-  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : <Hub />;
+  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : screen === "finance" ? <Finance /> : <Hub />;
   // On the web, a phone-width frame (browsers won't always go that narrow).
   return Platform.OS === "web" ? <View style={{ width: 390, flex: 1, overflow: "hidden" }}>{body}</View> : body;
 }
