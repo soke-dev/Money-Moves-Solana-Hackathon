@@ -11,7 +11,7 @@ import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@sola
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { TEST_USDC_MINT, ifConnection, ifOperator, toRaw, fromRaw } from "../lib/moves-if/config";
 import { sendAsOperator } from "../lib/moves-if/tx";
-import { pythFeedAccount } from "../lib/moves-if/worker";
+import { pythFeedAccount } from "../lib/moves-if/pyth";
 import * as P from "../lib/moves-if/pot-program";
 
 const BTC = "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43";
