@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/useColors";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
 import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, useIfFlow } from "@/components/if/ui";
@@ -20,9 +21,11 @@ const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short
 export default function NewBet() {
   const colors = useColors();
   const flow = useIfFlow();
-  const [mode, setMode] = useState<"PUBLIC" | "PERSONAL">("PUBLIC");
+  // From Moves If home: ?leg= backs a side tapped there, ?mode=friends opens a call between friends.
+  const params = useLocalSearchParams<{ leg?: string; mode?: string }>();
+  const [mode, setMode] = useState<"PUBLIC" | "PERSONAL">(params.mode === "friends" ? "PERSONAL" : "PUBLIC");
   const [events, setEvents] = useState<IfEvent[] | null>(null);
-  const [leg, setLeg] = useState<string | null>(null);
+  const [leg, setLeg] = useState<string | null>(params.leg ?? null);
   const [opponent, setOpponent] = useState("");
   const [referee, setReferee] = useState("");
   const [condition, setCondition] = useState("");
@@ -137,7 +140,7 @@ export default function NewBet() {
       </Group>
 
       <Label>{mode === "PUBLIC" ? "YOU PUT IN" : "EACH OF YOU PUTS IN"}</Label>
-      <AmountInput value={stake} onChange={setStake} presets={[5, 10, 20, 50]} caption="TEST USDC" />
+      <AmountInput value={stake} onChange={setStake} presets={[5, 10, 20, 50]} caption="USDC" />
 
       {mode === "PUBLIC" && picked ? (
         <Rise>

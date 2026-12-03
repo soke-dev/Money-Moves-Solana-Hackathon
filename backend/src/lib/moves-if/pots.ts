@@ -259,8 +259,8 @@ export async function submitPot(businessId: string, owner: string, prepIds: stri
 export async function faucetToOwner(owner: string): Promise<void> {
   new PublicKey(owner);
   const r = await fetch(PM_AMM_FAUCET, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: owner }), signal: AbortSignal.timeout(30_000) });
-  if (r.status === 429) throw new Error("The test USDC tap gives once an hour. Try again later.");
-  if (!r.ok) throw new Error("The test USDC tap didn't answer. Try again in a minute.");
+  if (r.status === 429) throw new Error("You can get USDC once an hour. Try again later.");
+  if (!r.ok) throw new Error("Couldn't get USDC right now. Try again in a minute.");
 }
 
 // ── checkout picks ───────────────────────────────────────────────────────────

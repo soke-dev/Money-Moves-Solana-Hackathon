@@ -116,7 +116,7 @@ function PositionBlock({ p, run }: { p: IfPosition; run: Run }) {
             icon="trending-down"
             kind="quiet"
             onPress={() =>
-              run({ amount: p.worth!, to: "Your practice balance", dest: { label: "Your balance", icon: "wallet" }, action: () => movesIf.cashOut(p.id), headline: "Sold early", sub: `You put in ${money(p.stake)}` })
+              run({ amount: p.worth!, to: "Your balance", dest: { label: "Your balance", icon: "wallet" }, action: () => movesIf.cashOut(p.id), headline: "Sold early", sub: `You put in ${money(p.stake)}` })
             }
           />
         ) : null}
@@ -124,7 +124,7 @@ function PositionBlock({ p, run }: { p: IfPosition; run: Run }) {
           <Button
             label={`Collect ${money(p.ifRight)}`}
             icon="award"
-            onPress={() => run({ amount: p.ifRight, to: "Your practice balance", dest: { label: "Your balance", icon: "wallet" }, action: () => movesIf.collect(p.id), headline: "You called it", sub: `On ${money(p.stake)} put in` })}
+            onPress={() => run({ amount: p.ifRight, to: "Your balance", dest: { label: "Your balance", icon: "wallet" }, action: () => movesIf.collect(p.id), headline: "You called it", sub: `On ${money(p.stake)} put in` })}
           />
         ) : null}
       </View>
@@ -187,7 +187,7 @@ function BetView({ bet, pos, busy, quick, run }: { bet: IfBet; pos?: IfPosition;
             onPress={() =>
               run({
                 amount: bet.status === "REFUNDED" ? bet.stake : won ? bet.stake * 2 : 0,
-                to: "Your practice balance",
+                to: "Your balance",
                 dest: { label: "Your balance", icon: "wallet" },
                 action: () => movesIf.claimBet(bet.id),
                 headline: bet.status === "REFUNDED" ? "Stake back" : won ? "You won it" : "All closed",

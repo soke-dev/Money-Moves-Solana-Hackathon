@@ -54,7 +54,7 @@ export async function topUp(address: string): Promise<number> {
   const want = Math.max(0, 200 - have);
   if (want < 1) return have;
   const op = ifOperator();
-  if ((await testBalance(op.publicKey.toBase58())) < want + 50) throw new Error("Test money is refilling. Try again in a little while.");
+  if ((await testBalance(op.publicKey.toBase58())) < want + 50) throw new Error("Refills are busy. Try again in a little while.");
   const to = new PublicKey(address);
   const toAta = getAssociatedTokenAddressSync(TEST_USDC_MINT, to);
   await sendAsOperator([

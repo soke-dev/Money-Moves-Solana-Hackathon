@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -25,6 +26,7 @@ import Svg, { Circle, Path, Line, Rect, G } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useColors } from "@/hooks/useColors";
+import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
 import { useTheme } from "@/context/ThemeContext";
 import { PaymentRoute, RouteIcon } from "@/components/flow/PaymentRoute";
 import { ResultView } from "@/components/flow/ResultView";
@@ -69,6 +71,19 @@ export function IfScreen({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  // While typing, the slide steps aside and the list shrinks above the keyboard,
+  // so the field being typed in stays in view (Android lifts by measurement,
+  // iOS by the scroll view's own keyboard insets).
+  const kb = useKeyboardHeight();
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setTyping(true));
+    const b = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setTyping(false));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
   return (
     <View style={[st.root, { backgroundColor: colors.background }]}>
       <DotField height={insets.top + 260} />
@@ -80,8 +95,11 @@ export function IfScreen({
         {right}
       </View>
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: footer ? 150 + insets.bottom : 48 + insets.bottom }}
+        style={Platform.OS === "android" && kb ? { marginBottom: kb } : undefined}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: footer && !typing ? 150 + insets.bottom : 48 + insets.bottom }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
         refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}
       >
@@ -91,7 +109,7 @@ export function IfScreen({
         </Rise>
         {children}
       </ScrollView>
-      {footer ? (
+      {footer && !typing ? (
         <View style={[st.footer, { paddingBottom: insets.bottom + 14 }]} pointerEvents="box-none">
           <LinearGradient colors={[colors.background + "00", colors.background, colors.background]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
           {footer}
@@ -115,7 +133,7 @@ export function PracticeTag() {
   return (
     <View style={[st.tag, { borderColor: colors.warning + "55" }]}>
       <View style={[st.tagDot, { backgroundColor: colors.warning }]} />
-      <Text style={[st.tagText, { color: colors.warning }]}>PRACTICE MONEY · DEVNET</Text>
+      <Text style={[st.tagText, { color: colors.warning }]}>ON SOLANA</Text>
     </View>
   );
 }
@@ -402,7 +420,7 @@ export function Steps({ steps, current }: { steps: { title: string; sub?: string
  * flag at the top of a climb, a shield over a price that dips toward a line.
  * Sized large and clipped by its tile, so it reads as texture.
  */
-export function Art({ kind, size = 120, opacity = 1 }: { kind: "call" | "reward" | "cover" | "if"; size?: number; opacity?: number }) {
+export function Art({ kind, size = 120, opacity = 1 }: { kind: "call" | "friends" | "reward" | "cover" | "if"; size?: number; opacity?: number }) {
   const colors = useColors();
   const c = colors.primary;
   return (
@@ -413,6 +431,14 @@ export function Art({ kind, size = 120, opacity = 1 }: { kind: "call" | "reward"
           <Circle cx={74} cy={60} r={30} />
           <Path d="M60 34 A30 30 0 0 1 60 86 A30 30 0 0 1 60 34" fill={c} fillOpacity={0.35} stroke="none" />
           <Path d="M28 100 L92 100" strokeDasharray="2 6" />
+        </G>
+      ) : kind === "friends" ? (
+        <G stroke={c} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <Circle cx={38} cy={40} r={14} />
+          <Circle cx={82} cy={40} r={14} fill={c} fillOpacity={0.35} />
+          <Path d="M14 96 C 14 76, 26 66, 38 66 S 58 72, 60 82" />
+          <Path d="M106 96 C 106 76, 94 66, 82 66 S 62 72, 60 82" />
+          <Path d="M50 104 L60 94 L70 104" />
         </G>
       ) : kind === "reward" ? (
         <G stroke={c} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -533,7 +559,7 @@ export function useIfFlow() {
             coin="USDC"
             to={spec.to}
             step={Math.min(step, 2)}
-            stops={[{ label: "Your wallet", icon: "wallet" }, { label: "Solana devnet", icon: "chain" }, spec.dest]}
+            stops={[{ label: "Your wallet", icon: "wallet" }, { label: "Solana", icon: "chain" }, spec.dest]}
             steps={[
               { label: "Set up", detail: step > 0 ? "Fees covered by Money Moves" : undefined },
               { label: "Signed with your key", detail: step > 1 ? "Your key never leaves your phone" : undefined },
@@ -554,7 +580,6 @@ export function useIfFlow() {
         sub={result.ok ? spec.sub : result.error}
         rows={[
           ...(spec.rows ?? []),
-          { icon: "flask-outline", label: "Money", value: "Practice, Solana devnet" },
           { icon: "time-outline", label: "Date", value: new Date().toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) },
         ]}
         primary={

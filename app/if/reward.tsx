@@ -61,7 +61,7 @@ export default function NewReward() {
       </Group>
 
       <Label>THEY GET</Label>
-      <AmountInput value={amount} onChange={setAmount} presets={[10, 20, 50, 100]} caption="TEST USDC" />
+      <AmountInput value={amount} onChange={setAmount} presets={[10, 20, 50, 100]} caption="USDC" />
 
       <Label>IF THEY</Label>
       <Pills options={IDEAS} value={IDEAS.some((i) => i.id === condition) ? condition : null} onChange={setCondition} />
