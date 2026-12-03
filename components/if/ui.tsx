@@ -396,7 +396,9 @@ export function AmountInput({ value, onChange, presets, caption }: { value: stri
 }
 
 /** A username being checked as it's typed. */
-export type UserCheck = { state: "idle" | "checking" | "ok" | "bad"; msg?: string };
+export type UserCheck = { state: "idle" | "checking" | "ok" | "bad" | "unchecked"; msg?: string };
+/** Good to send: found, or the check couldn't run (the server checks again on send). */
+export const namePasses = (c: UserCheck) => c.state === "ok" || c.state === "unchecked";
 
 /** Checks a Money Moves username after a short pause in typing. */
 export function useUserCheck(name: string): UserCheck {
@@ -413,7 +415,13 @@ export function useUserCheck(name: string): UserCheck {
       movesIf
         .person(n)
         .then((r) => live && setCheck({ state: "ok", msg: `@${r.username}` }))
-        .catch((e: any) => live && setCheck({ state: "bad", msg: e?.response?.data?.error || "We couldn’t check that username. Try again." }));
+        .catch((e: any) => {
+          if (!live) return;
+          // A reason from the server means the name really can't take part. No reason means
+          // the check itself couldn't run: don't block on that, the server checks again on send.
+          const reason = e?.response?.data?.error;
+          setCheck(reason ? { state: "bad", msg: reason } : { state: "unchecked" });
+        });
     }, 450);
     return () => {
       live = false;
@@ -448,7 +456,7 @@ export function FieldRow({ label, handle, check, ...p }: TextInputProps & { labe
           value={handle ? String(p.value ?? "").replace(/^@/, "") : p.value}
           onChangeText={(t) => p.onChangeText?.(handle ? t.replace(/^@/, "").trim() : t)}
         />
-        {check && check.state !== "idle" ? (
+        {check && check.state !== "idle" && check.state !== "unchecked" ? (
           check.state === "checking" ? (
             <ActivityIndicator size="small" color={colors.mutedForeground} />
           ) : (

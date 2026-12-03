@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/useColors";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, useIfFlow, useUserCheck } from "@/components/if/ui";
+import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, namePasses, useIfFlow, useUserCheck } from "@/components/if/ui";
 import { IfEvent, money, movesIf, pct } from "@/services/moves-if";
 
 const WHEN = [
@@ -57,7 +57,7 @@ export default function NewBet() {
   // Every username typed has to check out before anything can be sent.
   const oppCheck = useUserCheck(opponent);
   const refCheck = useUserCheck(mode === "PERSONAL" ? referee : "");
-  const namesOk = oppCheck.state === "ok" && (mode === "PUBLIC" || !referee || refCheck.state === "ok");
+  const namesOk = namePasses(oppCheck) && (mode === "PUBLIC" || !referee || namePasses(refCheck));
   const ready = amt >= 1 && namesOk && (mode === "PUBLIC" ? !!leg : condition.trim().length >= 3);
   const them = opponent ? `@${opponent}` : "Your friend";
 

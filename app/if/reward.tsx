@@ -1,7 +1,7 @@
 /** Reward a goal: money locked on chain, theirs when they pull it off. */
 import React, { useState } from "react";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, FieldRow, Group, IfScreen, Label, Pills, Steps, useIfFlow, useUserCheck } from "@/components/if/ui";
+import { AmountInput, FieldRow, Group, IfScreen, Label, Pills, Steps, namePasses, useIfFlow, useUserCheck } from "@/components/if/ui";
 import { money, movesIf } from "@/services/moves-if";
 
 const WHEN = [
@@ -28,7 +28,7 @@ export default function NewReward() {
   const amt = Number(amount) || 0;
   const toCheck = useUserCheck(to);
   const refCheck = useUserCheck(referee);
-  const namesOk = toCheck.state === "ok" && (!referee || refCheck.state === "ok");
+  const namesOk = namePasses(toCheck) && (!referee || namePasses(refCheck));
   const ready = namesOk && amt >= 1 && condition.trim().length >= 3;
   const them = to ? `@${to}` : "They";
 
