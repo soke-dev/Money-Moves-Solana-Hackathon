@@ -219,7 +219,9 @@ export function Body({ children, style }: { children: React.ReactNode; style?: a
 /** Rows on one card, divided by hairlines. */
 export function Group({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const colors = useColors();
-  const items = React.Children.toArray(children).filter(Boolean);
+  const flat = (nodes: React.ReactNode): React.ReactNode[] =>
+    React.Children.toArray(nodes).flatMap((c: any) => (c?.type === React.Fragment ? flat(c.props.children) : [c]));
+  const items = flat(children).filter(Boolean);
   return (
     <View style={[st.group, { backgroundColor: colors.card }, style]}>
       {items.map((c, i) => (
@@ -312,6 +314,55 @@ export function Stat({ k, v, strong }: { k: string; v: string; strong?: boolean 
         {v}
       </Text>
     </View>
+  );
+}
+
+/**
+ * Where it sits on chain, as two rows: the transaction you locked it with
+ * (your oldest signed one on this account) and the account itself. Both open
+ * the Solana explorer.
+ */
+export function OnChainRows({ address }: { address: string | null | undefined }) {
+  const colors = useColors();
+  const [tx, setTx] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!address) return;
+    let live = true;
+    movesIf
+      .onchain(address)
+      .then((r) => {
+        const ok = r.txs.filter((t) => t.ok);
+        const lock = [...ok].reverse().find((t) => t.mine) ?? null;
+        if (live) setTx(lock?.sig ?? null);
+      })
+      .catch(() => live && setTx(null));
+    return () => {
+      live = false;
+    };
+  }, [address]);
+  if (!address) return null;
+  const open = (path: string) => Linking.openURL(`https://explorer.solana.com/${path}?cluster=devnet`).catch(() => {});
+  const short = (x: string) => `${x.slice(0, 6)}…${x.slice(-6)}`;
+  const row = (k: string, v: string, onPress?: () => void, divided?: boolean) => (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => [st.stat, divided && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={[st.statK, { color: colors.mutedForeground }]}>{k}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+        <Text style={[st.statV, { color: onPress ? colors.primary : colors.mutedForeground, fontFamily: MONO, fontSize: 13 }]} numberOfLines={1}>
+          {v}
+        </Text>
+        {onPress ? <Feather name="external-link" size={13} color={colors.primary} /> : null}
+      </View>
+    </Pressable>
+  );
+  return (
+    <>
+      {tx === undefined ? row("Transaction", "Loading…") : tx ? row("Transaction", short(tx), () => open(`tx/${tx}`)) : null}
+      {row("Held at", short(address), () => open(`address/${address}`), tx !== null)}
+    </>
   );
 }
 

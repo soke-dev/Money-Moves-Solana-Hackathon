@@ -4,7 +4,7 @@ import { Text, View, StyleSheet } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
-import { Body, Button, Group, IfScreen, Label, MONO, Note, Rise, Stat, Steps, useIfFlow } from "@/components/if/ui";
+import { Body, Button, Group, IfScreen, Label, MONO, Note, OnChainRows, Rise, Stat, Steps, useIfFlow } from "@/components/if/ui";
 import { IfBet, IfMine, IfPosition, IfReward, money, movesIf, statusLabel } from "@/services/moves-if";
 
 const day = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -71,7 +71,7 @@ export default function IfDetail() {
       {reward ? <RewardView r={reward} busy={busy} quick={quick} run={run} /> : null}
       {kind === "position" && pos ? (
         <>
-          <PositionBlock p={pos} run={run} />
+          <PositionBlock p={pos} run={run} chain />
           <Note text="Settles itself from the Pyth price on chain. Nobody decides it, us included." icon="activity" />
         </>
       ) : null}
@@ -98,12 +98,13 @@ function StatusLine({ status }: { status: string }) {
   );
 }
 
-function PositionBlock({ p, run }: { p: IfPosition; run: Run }) {
+function PositionBlock({ p, run, chain }: { p: IfPosition; run: Run; chain?: boolean }) {
   return (
     <>
       <Label>YOUR SIDE</Label>
       <Group>
         <Stat k="You put in" v={money(p.stake)} />
+        {chain ? <OnChainRows address={p.address} /> : null}
         {p.status === "OPEN" && p.worth != null ? <Stat k="Worth if you sell now" v={money(p.worth)} strong /> : null}
         <Stat k="If you’re right" v={money(p.ifRight)} />
         {p.cashed ? <Stat k="Sold for" v={money(p.cashed)} strong /> : null}
@@ -145,6 +146,7 @@ function BetView({ bet, pos, busy, quick, run }: { bet: IfBet; pos?: IfPosition;
         <Stat k={bet.opponent} v={bet.kind === "PUBLIC" ? "Against it" : "Says it won’t"} />
         {bet.referee ? <Stat k="Referee" v={bet.referee} /> : null}
         <Stat k="Each puts in" v={money(bet.stake)} />
+        <OnChainRows address={bet.address} />
         <Stat k="Settles" v={day(bet.deadline)} />
         {bet.winner ? <Stat k="Winner" v={name(bet.winner)} strong /> : null}
       </Group>
@@ -212,6 +214,7 @@ function RewardView({ r, busy, quick, run }: { r: IfReward; busy: string | null;
         <Stat k="For" v={r.recipient} />
         {r.referee ? <Stat k="Referee" v={r.referee} /> : null}
         <Stat k="Locked" v={money(r.amount)} strong />
+        <OnChainRows address={r.address} />
         <Stat k="Decide by" v={new Date(r.deadline).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} />
         {windowEnds && r.status === "CLAIMED" ? <Stat k="Paid automatically" v={day(windowEnds.toISOString())} /> : null}
       </Group>

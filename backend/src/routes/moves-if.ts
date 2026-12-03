@@ -6,7 +6,8 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { requireAuth, requireActiveSession } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
-import { fromRaw } from "../lib/moves-if/config";
+import { PublicKey } from "@solana/web3.js";
+import { fromRaw, ifConnection } from "../lib/moves-if/config";
 import { ifAllowed, solAddress, testBalance, topUp, usernames } from "../lib/moves-if/people";
 import { eventView, fetchMarket, marketNow, quoteBuy, quoteSell } from "../lib/moves-if/markets";
 import {
@@ -217,6 +218,35 @@ router.post("/submit", async (req: Request, res) => {
   }
 });
 
+/**
+ * An account's recent history on chain, newest first, each marked when the
+ * person signed it: the detail screen shows their own transaction under
+ * "Locked" and links the account the money sits in.
+ */
+router.get("/onchain/:address", async (req: Request, res) => {
+  try {
+    const address = new PublicKey(String(req.params.address));
+    const mine = await solAddress(req.user!.userId).catch(() => null);
+    const conn = ifConnection();
+    const list = await conn.getSignaturesForAddress(address, { limit: 20 });
+    const parsed = await conn.getParsedTransactions(
+      list.map((x) => x.signature),
+      { maxSupportedTransactionVersion: 0 },
+    );
+    res.json({
+      address: address.toBase58(),
+      txs: list.map((x, i) => ({
+        sig: x.signature,
+        at: x.blockTime ? new Date(x.blockTime * 1000).toISOString() : null,
+        ok: !x.err,
+        mine: !!mine && !!parsed[i]?.transaction.message.accountKeys.some((k) => k.signer && k.pubkey.toBase58() === mine),
+      })),
+    });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
 /** Everything the person is part of: bets, positions, rewards. */
 router.get("/mine", async (req: Request, res) => {
   try {
@@ -253,6 +283,7 @@ router.get("/mine", async (req: Request, res) => {
           won: fromRaw(p.wonRaw),
           status: p.status,
           endsAt: m?.endsAt,
+          address: m?.marketPda ?? null,
         };
       }),
     );
@@ -271,6 +302,8 @@ router.get("/mine", async (req: Request, res) => {
         myTap: b.creatorId === uid ? b.creatorTap : b.opponentId === uid ? b.opponentTap : b.refereeTap,
         taps: { creator: b.creatorTap, opponent: b.opponentTap, referee: b.refereeTap },
         winner: b.winner,
+        // Where the money sits on chain: the bet's vault, or the market for a public bet.
+        address: b.vaultPda ?? (b.marketId ? mById[b.marketId]?.marketPda : null) ?? null,
       })),
       positions: posView,
       rewards: rewards.map((r) => ({
@@ -285,6 +318,7 @@ router.get("/mine", async (req: Request, res) => {
         sender: names[r.senderId],
         recipient: names[r.recipientId],
         referee: r.refereeId ? names[r.refereeId] : null,
+        address: r.rewardPda,
       })),
     });
   } catch (e) {

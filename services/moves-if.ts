@@ -26,6 +26,8 @@ export type IfBet = {
   myTap: "creator" | "opponent" | null;
   taps: { creator: string | null; opponent: string | null; referee: string | null };
   winner: "creator" | "opponent" | null;
+  /** The account on chain that holds the money. */
+  address: string | null;
 };
 export type IfPosition = {
   id: string;
@@ -41,6 +43,7 @@ export type IfPosition = {
   won: number;
   status: "OPEN" | "CASHED" | "WON" | "LOST" | "COLLECTED";
   endsAt: string;
+  address: string | null;
 };
 export type IfReward = {
   id: string;
@@ -54,6 +57,7 @@ export type IfReward = {
   sender: string;
   recipient: string;
   referee: string | null;
+  address: string | null;
 };
 export type IfMine = { bets: IfBet[]; positions: IfPosition[]; rewards: IfReward[] };
 
@@ -102,6 +106,9 @@ export const movesIf = {
   quote: (marketId: string, side: "yes" | "no", stake: number): Promise<{ price: number; shares: number; winsUsd: number }> =>
     get(`/quote?marketId=${encodeURIComponent(marketId)}&side=${side}&stake=${stake}`),
   mine: (): Promise<IfMine> => get("/mine"),
+  /** An account's recent transactions, newest first; `mine` when you signed it. */
+  onchain: (address: string): Promise<{ address: string; txs: { sig: string; at: string | null; ok: boolean; mine: boolean }[] }> =>
+    get(`/onchain/${encodeURIComponent(address)}`),
 
   publicBet: (marketId: string, opponent: string, stake: number) => run(() => post("/bets", { kind: "PUBLIC", marketId, opponent, stake })),
   personalBet: (b: { opponent: string; referee?: string; condition: string; stake: number; deadline: Date }) =>
