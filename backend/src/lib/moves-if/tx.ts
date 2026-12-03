@@ -5,7 +5,7 @@
  * carries a callback that records what it did once it lands.
  */
 import { randomUUID } from "crypto";
-import { PublicKey, Signer, Transaction, TransactionInstruction, ComputeBudgetProgram } from "@solana/web3.js";
+import { PublicKey, Signer, SystemProgram, Transaction, TransactionInstruction, ComputeBudgetProgram } from "@solana/web3.js";
 import { ifConnection, ifOperator } from "./config";
 
 type Pending = {
@@ -17,6 +17,18 @@ type Pending = {
   expiresAt: number;
 };
 const pending = new Map<string, Pending>();
+/** SOL kept in a signer's wallet for account rent: 0.005. */
+const RENT_FLOAT = 5_000_000;
+
+/** Solana's refusals are long and technical: log them, show a plain reason. */
+function plainSendError(e: any): Error {
+  const logs: string[] = e?.logs ?? e?.transactionLogs ?? [];
+  console.warn("[MOVES-IF] send refused:", String(e?.message).split("\n")[0], logs.slice(-6).join(" | "));
+  const text = `${e?.message ?? ""} ${logs.join(" ")}`;
+  if (/insufficient funds|0x1\b|insufficient lamports/i.test(text)) return new Error("Your balance is too low for this. Refill and try again.");
+  if (/blockhash not found|expired/i.test(text)) return new Error("This took too long. Please try again.");
+  return new Error("Solana didn’t accept it, and nothing was taken. Please try again.");
+}
 
 function sweep() {
   const now = Date.now();
@@ -36,7 +48,12 @@ export async function prepareForUser(
   const op = ifOperator();
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: op.publicKey, blockhash, lastValidBlockHeight });
-  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }));
+  // Some steps open an account the signer pays rent for (a bet commit, for
+  // one). People hold no SOL here, so we top them up in the same transaction.
+  const lamports = await conn.getBalance(new PublicKey(userAddress)).catch(() => 0);
+  if (lamports < RENT_FLOAT / 2) tx.add(SystemProgram.transfer({ fromPubkey: op.publicKey, toPubkey: new PublicKey(userAddress), lamports: RENT_FLOAT - lamports }));
+  tx.add(...ixs);
   tx.partialSign(op, ...extraSigners);
   const prepId = randomUUID();
   pending.set(prepId, {
@@ -61,7 +78,12 @@ export async function submitForUser(userId: string, prepId: string, signatureHex
   tx.addSignature(pub, Buffer.from(signatureHex, "hex"));
   if (!tx.verifySignatures()) throw new Error("The signature didn't check out. Please try again.");
   const conn = ifConnection();
-  const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false, preflightCommitment: "confirmed" });
+  let sig: string;
+  try {
+    sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false, preflightCommitment: "confirmed" });
+  } catch (e) {
+    throw plainSendError(e);
+  }
   await conn.confirmTransaction({ signature: sig, blockhash: tx.recentBlockhash!, lastValidBlockHeight: p.lastValidBlockHeight }, "confirmed");
   if (p.after) await p.after(sig);
   return sig;

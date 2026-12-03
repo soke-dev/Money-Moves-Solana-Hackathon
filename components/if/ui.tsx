@@ -656,8 +656,15 @@ export function useIfFlow() {
   const [spec, setSpec] = useState<FlowSpec | null>(null);
   const [step, setStep] = useState(0);
   const [result, setResult] = useState<{ ok: boolean; error?: string } | null>(null);
+  // Set on every mount, not just the first: React can mount, unmount and mount
+  // again, and a flag left false would swallow the result and spin for ever.
   const live = useRef(true);
-  useEffect(() => () => void (live.current = false), []);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   const start = async (s: FlowSpec) => {
     setSpec(s);

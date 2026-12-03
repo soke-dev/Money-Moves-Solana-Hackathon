@@ -26,7 +26,10 @@ import { submitForUser } from "../lib/moves-if/tx";
 const router = Router();
 router.use(requireAuth, requireActiveSession);
 
-const fail = (res: Response, e: any) => res.status(400).json({ error: e?.message || "Something went wrong. Please try again." });
+const fail = (res: Response, e: any) => {
+  console.warn("[MOVES-IF] refused:", res.req?.method, res.req?.originalUrl, String(e?.message).split("\n")[0]);
+  res.status(400).json({ error: e?.message || "Something went wrong. Please try again." });
+};
 
 /** Gate everything below. */
 router.use(async (req: Request, res, next) => {
