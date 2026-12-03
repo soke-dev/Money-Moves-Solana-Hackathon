@@ -88,7 +88,7 @@ export function PredictCard({ token }: { token: string }) {
         placeholder="Your Solana wallet address"
         className="mt-1.5 w-full rounded-[10px] border border-line bg-raise px-3 py-2.5 text-[14px] outline-none focus:border-fg"
       />
-      <p className="mt-1.5 text-[12px] leading-relaxed text-muted">Right column is what you get back if you’re right, in USDC. Free to play, paid by the business. Settled from: {offer.source}.</p>
+      <p className="mt-1.5 text-[12px] leading-relaxed text-muted">Right column is what you get back if you’re right, in USDC. Free to play, paid from the business’s own pot. {offer.source}.</p>
       {err ? <p className="mt-2 text-[12.5px] text-red">{err}</p> : null}
       <button
         type="button"
