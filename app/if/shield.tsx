@@ -11,7 +11,7 @@ import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
 import { TokenLogo } from "@/components/TokenLogo";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, Art, Body, Group, IfScreen, Label, MONO, Note, OddsBar, Rise, Stat, Steps, useIfFlow } from "@/components/if/ui";
+import { AmountInput, Art, Body, Group, HelpButton, IfScreen, Label, MONO, Note, OddsBar, Rise, Stat, Steps, useIfFlow } from "@/components/if/ui";
 import { IfEvent, IfPosition, isFinished, money, movesIf, pct, statusLabel } from "@/services/moves-if";
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
@@ -100,6 +100,7 @@ export default function Cover() {
   return (
     <IfScreen
       onRefresh={loadMine}
+      right={<HelpButton topic="cover" />}
       footer={<SlideToConfirm label={pick && p >= 0.5 ? `Slide to cover for ${money(p)}` : !pick ? "Pick a coin first" : "Add an amount"} onConfirm={buy} disabled={!pick || p < 0.5} resetKey={slideKey} />}
     >
 

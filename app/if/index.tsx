@@ -10,10 +10,10 @@ import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
-import { Art, Body, IfScreen, Label, MONO, Note, OddsBar, Rise } from "@/components/if/ui";
-import { IfEvent, IfMine, isFinished, money, movesIf, pct, statusLabel } from "@/services/moves-if";
+import { Art, Body, HelpButton, IfScreen, Label, MONO, Note, OddsBar, Rise } from "@/components/if/ui";
+import { PlayRow, playItems } from "@/components/if/play";
+import { IfEvent, IfMine, isFinished, money, movesIf, pct } from "@/services/moves-if";
 
-type Item = { key: string; href: string; title: string; people: string[]; sub: string; amount: number; status: string };
 
 const START = [
   { kind: "call" as const, href: "/if/bet", title: "Back a call", body: "Pick a side on a match or a price, and sell it back any time before the end." },
@@ -61,34 +61,15 @@ export default function MovesIfHome() {
     }
   };
 
-  const items: Item[] = [
-    ...(mine?.bets ?? []).map((b) => ({
-      key: `b-${b.id}`,
-      href: `/if/detail?kind=bet&id=${b.id}`,
-      title: b.condition,
-      people: [b.creator, b.opponent],
-      sub: b.role === "referee" ? "You’re the referee" : b.kind === "PUBLIC" ? "On a market" : "Between friends",
-      amount: b.stake,
-      status: b.status,
-    })),
-    ...(mine?.rewards ?? []).map((r) => ({
-      key: `r-${r.id}`,
-      href: `/if/detail?kind=reward&id=${r.id}`,
-      title: r.condition,
-      people: [r.sender, r.recipient],
-      sub: r.role === "recipient" ? "Reward for you" : r.role === "referee" ? "You’re the referee" : "Reward",
-      amount: r.amount,
-      status: r.status,
-    })),
-  ];
+  const items = playItems(mine);
   const live = items.filter((i) => !isFinished(i.status));
-  const done = items.filter((i) => isFinished(i.status));
+  const recent = live.slice(0, 3);
   const atStake = live.reduce((n, i) => n + i.amount, 0);
   const won = (mine?.positions ?? []).filter((p) => p.kind !== "SHIELD").reduce((n, p) => n + (p.won || 0) + (p.cashed > p.stake ? p.cashed - p.stake : 0), 0);
   const wash: readonly [string, string] = isDark ? ["#1d3110", colors.card] : ["#dff3c4", colors.card];
 
   return (
-    <IfScreen onRefresh={load}>
+    <IfScreen onRefresh={load} right={<HelpButton topic="if" />}>
 
       {/* Balance, and what's riding on it */}
       <Rise i={1}>
@@ -180,67 +161,33 @@ export default function MovesIfHome() {
         </>
       ) : null}
 
-      {/* Everything in play */}
-      <Label right={live.length ? <Text style={[s.count, { color: colors.mutedForeground }]}>{live.length}</Text> : undefined}>IN PLAY</Label>
-      {mine && live.length === 0 ? (
+      {/* The three most recent still open; the rest on Your calls */}
+      <Label
+        right={
+          items.length ? (
+            <Pressable onPress={() => router.push("/if/mine" as any)} hitSlop={8} style={s.seeAll}>
+              <Text style={[s.seeAllText, { color: colors.primary }]}>See all{live.length > 3 ? ` ${live.length}` : ""}</Text>
+              <Feather name="chevron-right" size={14} color={colors.primary} />
+            </Pressable>
+          ) : undefined
+        }
+      >
+        IN PLAY
+      </Label>
+      {mine && recent.length === 0 ? (
         <View style={[s.empty, { borderColor: colors.border }]}>
           <Text style={[s.emptyTitle, { color: colors.foreground }]}>Nothing riding yet</Text>
           <Body style={{ fontSize: 13, textAlign: "center" }}>Back a call or reward a goal, and it shows here with where it stands.</Body>
         </View>
       ) : null}
       <View style={{ gap: 10 }}>
-        {live.map((it, i) => (
+        {recent.map((it, i) => (
           <Rise i={i} key={it.key}>
             <PlayRow it={it} onPress={() => router.push(it.href as any)} />
           </Rise>
         ))}
       </View>
-
-      {done.length ? (
-        <>
-          <Label>FINISHED</Label>
-          <View style={{ gap: 10 }}>
-            {done.map((it) => (
-              <PlayRow key={it.key} it={it} onPress={() => router.push(it.href as any)} quiet />
-            ))}
-          </View>
-        </>
-      ) : null}
     </IfScreen>
-  );
-}
-
-/** One thing in play: who's in it, what it is, the money and where it stands. */
-function PlayRow({ it, onPress, quiet }: { it: Item; onPress: () => void; quiet?: boolean }) {
-  const colors = useColors();
-  const good = ["ACTIVE", "OPEN", "WON", "PAID", "COLLECTED"].includes(it.status);
-  const warn = ["INVITED", "CLAIMED", "DISPUTED"].includes(it.status);
-  const tone = good ? colors.primary : warn ? colors.warning : colors.mutedForeground;
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.play, { backgroundColor: colors.card, opacity: quiet ? 0.75 : 1 }, pressed && { opacity: 0.7 }]}>
-      <View style={s.faces}>
-        {it.people.slice(0, 2).map((p, i) => (
-          <View key={i} style={[s.face, { backgroundColor: i ? colors.muted : colors.primary, borderColor: colors.card, marginLeft: i ? -10 : 0 }]}>
-            <Text style={[s.faceText, { color: i ? colors.foreground : colors.primaryForeground }]}>{p.replace("@", "").charAt(0).toUpperCase()}</Text>
-          </View>
-        ))}
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[s.playTitle, { color: colors.foreground }]} numberOfLines={1}>
-          {it.title}
-        </Text>
-        <Text style={[s.playSub, { color: colors.mutedForeground }]} numberOfLines={1}>
-          {it.people.join(" · ")} · {it.sub}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end" }}>
-        <Text style={[s.playAmt, { color: colors.foreground }]}>{money(it.amount)}</Text>
-        <View style={s.chip}>
-          <View style={[s.chipDot, { backgroundColor: tone }]} />
-          <Text style={[s.chipText, { color: tone }]}>{statusLabel(it.status)}</Text>
-        </View>
-      </View>
-    </Pressable>
   );
 }
 
@@ -269,18 +216,9 @@ const s = StyleSheet.create({
   legLabel: { flex: 1, fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
   legPct: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
 
-  count: { fontFamily: MONO, fontSize: 10.5 },
   empty: { borderWidth: 1, borderStyle: "dashed", borderRadius: 22, padding: 22, alignItems: "center", gap: 6 },
   emptyTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
 
-  play: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 14 },
-  faces: { flexDirection: "row", width: 52 },
-  face: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", borderWidth: 2 },
-  faceText: { fontSize: 12.5, fontFamily: "Inter_800ExtraBold" },
-  playTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  playSub: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 },
-  playAmt: { fontSize: 15, fontFamily: "Inter_800ExtraBold" },
-  chip: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 },
-  chipDot: { width: 6, height: 6, borderRadius: 3 },
-  chipText: { fontSize: 11.5, fontFamily: "Inter_600SemiBold" },
+  seeAll: { flexDirection: "row", alignItems: "center", gap: 2 },
+  seeAllText: { fontSize: 12.5, fontFamily: "Inter_700Bold" },
 });

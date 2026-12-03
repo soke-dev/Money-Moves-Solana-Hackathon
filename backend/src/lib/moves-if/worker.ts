@@ -12,7 +12,7 @@ import { PublicKey } from "@solana/web3.js";
 import { prisma } from "../prisma";
 import { ifReady } from "./config";
 import { pythPrice } from "./pyth";
-import { operatorClient, resolveMarket } from "./markets";
+import { openMarket, operatorClient, resolveMarket } from "./markets";
 import { decision } from "./bets";
 import { sweepRewards } from "./rewards";
 import { runPots } from "./pots";
@@ -77,6 +77,36 @@ async function runVaults() {
   }
 }
 
+/**
+ * Cover is always open: when no stablecoin cover has more than three days
+ * left, the next one opens for 28 days (USDT and USDC, each paying if it
+ * trades below $0.97), settled from Pyth like every price market.
+ */
+const PEG_FEEDS = {
+  USDT: "2b89b9dc8fdf9f34709a5b106b472f0f39bb6ca9ce04b0fd7f2e971688e2e53b",
+  USDC: "eaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a",
+};
+let lastCoverTry = 0;
+async function keepCoverOpen() {
+  if (Date.now() - lastCoverTry < 10 * 60_000) return;
+  lastCoverTry = Date.now();
+  const open = await prisma.ifMarket.count({ where: { category: "PEG", status: "OPEN", endsAt: { gt: new Date(Date.now() + 3 * 86400_000) } } });
+  if (open > 0) return;
+  const { testBalance } = await import("./people");
+  const { ifOperator } = await import("./config");
+  if ((await testBalance(ifOperator().publicKey.toBase58())) < 250) {
+    console.warn("[MOVES-IF] cover: not enough in the operator wallet to open the next cover");
+    return;
+  }
+  const endsAt = new Date(Date.now() + 28 * 86400_000);
+  const title = `Stablecoin cover, ${endsAt.toLocaleString("en-US", { month: "long" })}`;
+  const eventKey = `peg-${endsAt.toISOString().slice(0, 10)}`;
+  for (const [coin, feed] of Object.entries(PEG_FEEDS)) {
+    await openMarket({ eventKey, eventTitle: title, category: "PEG", label: `${coin} breaks $0.97`, endsAt, source: "Pyth price feed", initialPriceBps: coin === "USDT" ? 200 : 100, seedUsd: 100, pythFeed: feed, threshold: 0.97 });
+  }
+  console.log(`[MOVES-IF] opened ${title}`);
+}
+
 /** Keeps our devnet wallet stocked with mock USDC from the pm-AMM faucet (1,000 an hour). */
 let lastRefill = 0;
 async function refillTestMoney() {
@@ -101,6 +131,7 @@ export function startMovesIfWorker() {
       await settlePublicBets();
       await runVaults();
       await sweepRewards();
+      await keepCoverOpen().catch((e: any) => console.warn("[MOVES-IF] cover", e?.message));
       await runPots().catch((e: any) => console.warn("[MOVES-IF] pots", e?.message));
       await refillTestMoney().catch((e: any) => console.warn("[MOVES-IF] refill", e?.message));
     } catch (e: any) {

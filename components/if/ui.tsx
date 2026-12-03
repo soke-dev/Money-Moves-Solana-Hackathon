@@ -122,7 +122,31 @@ export function IfScreen({
   );
 }
 
+/** The "?" in the header: how it works and questions, for this screen. */
+export function HelpButton({ topic }: { topic: "if" | "cover" }) {
+  const colors = useColors();
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="How it works"
+      onPress={() => router.push(`/if/faq?topic=${topic}` as any)}
+      hitSlop={8}
+      style={({ pressed }) => [st.back, { backgroundColor: colors.card }, pressed && { opacity: 0.7 }]}
+    >
+      <Ionicons name="help" size={20} color={colors.foreground} />
+    </Pressable>
+  );
+}
+
+/** The dev preview turns entrances off, so a screenshot shows every row. */
+let entrances = true;
+export function setEntrances(on: boolean) {
+  entrances = on;
+}
+
 export function Rise({ i = 0, children, style }: { i?: number; children: React.ReactNode; style?: ViewStyle }) {
+  if (!entrances) return <View style={style}>{children}</View>;
   return (
     <Animated.View entering={FadeInDown.delay(i * 60).duration(380)} style={style}>
       {children}

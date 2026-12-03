@@ -2,11 +2,14 @@ import React, { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { movesIf, IfEvent, IfMine } from "@/services/moves-if";
+import { setEntrances } from "@/components/if/ui";
 import Hub from "./if/index";
 import Bet from "./if/bet";
 import Reward from "./if/reward";
 import Cover from "./if/shield";
 import Detail from "./if/detail";
+import Faq from "./if/faq";
+import Mine from "./if/mine";
 import Finance from "./(tabs)/finance";
 
 /**
@@ -76,11 +79,12 @@ function Preview() {
       events: async () => EVENTS,
       quote: async (_m: string, _s: string, stake: number) => ({ price: 0.52, shares: stake / 0.52, winsUsd: (stake * 0.98) / 0.52 }),
     });
+    if (Platform.OS === "web") setEntrances(false);
     setReady(true);
     return () => void Object.assign(movesIf, keep);
   }, []);
   if (!ready) return null;
-  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : screen === "finance" ? <Finance /> : <Hub />;
+  const body = screen === "bet" ? <Bet /> : screen === "reward" ? <Reward /> : screen === "cover" ? <Cover /> : screen === "detail" ? <Detail /> : screen === "finance" ? <Finance /> : screen === "faq" ? <Faq /> : screen === "mine" ? <Mine /> : <Hub />;
   // On the web, a phone-width frame (browsers won't always go that narrow).
   return Platform.OS === "web" ? <View style={{ width: 390, flex: 1, overflow: "hidden" }}>{body}</View> : body;
 }
