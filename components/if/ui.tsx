@@ -9,6 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Keyboard,
   Platform,
   Pressable,
@@ -655,7 +656,7 @@ export function useIfFlow() {
   const colors = useColors();
   const [spec, setSpec] = useState<FlowSpec | null>(null);
   const [step, setStep] = useState(0);
-  const [result, setResult] = useState<{ ok: boolean; error?: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; error?: string; sig?: string } | null>(null);
   // Set on every mount, not just the first: React can mount, unmount and mount
   // again, and a flag left false would swallow the result and spin for ever.
   const live = useRef(true);
@@ -672,8 +673,10 @@ export function useIfFlow() {
     setResult(null);
     const off = onIfStep((n) => live.current && setStep(n));
     try {
-      await s.action();
-      if (live.current) setResult({ ok: true });
+      const out = await s.action();
+      // Money steps return their Solana signature: shown on the result, linked to the explorer.
+      const sig = typeof out === "string" && /^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(out) ? out : undefined;
+      if (live.current) setResult({ ok: true, sig });
     } catch (e: any) {
       if (live.current) setResult({ ok: false, error: e?.message || "It didn’t go through." });
     } finally {
@@ -713,6 +716,17 @@ export function useIfFlow() {
         sub={result.ok ? spec.sub : result.error}
         rows={[
           ...(spec.rows ?? []),
+          ...(result.sig
+            ? [
+                {
+                  icon: "open-outline" as const,
+                  label: "Transaction",
+                  value: `${result.sig.slice(0, 6)}…${result.sig.slice(-6)}`,
+                  mono: true,
+                  onPress: () => Linking.openURL(`https://explorer.solana.com/tx/${result.sig}?cluster=devnet`).catch(() => {}),
+                },
+              ]
+            : []),
           { icon: "time-outline", label: "Date", value: new Date().toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) },
         ]}
         primary={
