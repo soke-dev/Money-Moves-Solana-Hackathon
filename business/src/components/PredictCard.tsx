@@ -146,7 +146,7 @@ export function PredictCard({ slug, amountUsd, token, merchant }: { slug: string
   }
 
   return (
-    <section aria-labelledby="predict-title" className="overflow-hidden rounded-[16px] border border-line bg-card">
+    <section aria-labelledby="predict-title" aria-describedby="predict-what" className="overflow-hidden rounded-[16px] border border-line bg-card">
       <style>{`
 @keyframes wib-spin{to{transform:rotate(360deg)}}
 @keyframes wib-pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
@@ -166,17 +166,22 @@ export function PredictCard({ slug, amountUsd, token, merchant }: { slug: string
         <HeadIcon title={offer.title} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-bold tracking-[0.14em] text-[#2B6A00]">PREDICT &amp; WIN</span>
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2B6A00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M14.5 9.5c-.6-.8-1.5-1.2-2.5-1.2-1.5 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 3.9 0 1.1-1.1 1.9-2.7 1.9-1.1 0-2-.4-2.6-1.2M12 6.8v1.5M12 15.8v1.4" />
+            </svg>
+            <span className="text-[10px] font-bold tracking-[0.14em] text-[#2B6A00]">CASHBACK IF YOU CALL IT</span>
             <span className="wib-live size-1.5 rounded-full bg-[#2B6A00]" />
           </div>
           <h2 id="predict-title" className="truncate text-[14px] font-semibold text-fg">
+            <span id="predict-what" className="sr-only">Cashback if you call it: </span>
             {offer.title}
           </h2>
         </div>
         {best > 0 ? (
           <div className="text-right">
-            <div className="text-[10.5px] text-muted">Win up to</div>
-            <div className="text-[15px] font-bold tabular-nums text-[#2B6A00]">{usd(best)}</div>
+            <div className="text-[10.5px] text-muted">Up to</div>
+            <div className="text-[15px] font-bold tabular-nums text-[#2B6A00]">{usd(best)} back</div>
           </div>
         ) : null}
       </div>
@@ -217,7 +222,7 @@ export function PredictCard({ slug, amountUsd, token, merchant }: { slug: string
                     </span>
                   ) : null}
                 </span>
-                <span className={cx('mt-1 text-[11.5px] tabular-nums', on ? 'text-bg/70' : 'text-muted')}>{p.winsBack ? `wins ${usd(p.winsBack)}` : '…'}</span>
+                <span className={cx('mt-1 text-[11.5px] tabular-nums', on ? 'text-bg/70' : 'text-muted')}>{p.winsBack ? `${usd(p.winsBack)} back` : '…'}</span>
                 <span className={cx('mt-1.5 block h-[3px] w-full overflow-hidden rounded-full', on ? 'bg-white/20' : 'bg-line')}>
                   <span className="wib-bar block h-[3px] rounded-full" style={{ width: `${Math.max(4, Math.round((p.chance ?? 0) * 100))}%`, background: on ? '#9BE15D' : '#2B6A00' }} />
                 </span>
@@ -230,7 +235,7 @@ export function PredictCard({ slug, amountUsd, token, merchant }: { slug: string
         {chosen ? (
           <div className="wib-reveal mt-3">
             <label htmlFor="predict-to" className="text-[11.5px] font-semibold text-muted">
-              Where should your winnings go?
+              Where should your cashback go?
             </label>
             <div className="mt-1.5 flex h-10 items-center gap-2 rounded-[11px] border border-line bg-raise pl-2.5 pr-1.5 focus-within:border-fg">
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-muted">
@@ -274,10 +279,8 @@ export function PredictCard({ slug, amountUsd, token, merchant }: { slug: string
           </svg>
           <span>
             {chosen
-              ? ready && attached
-                ? `${chosen.label} is on this payment. You only earn once it goes through.`
-                : `${chosen.label} is your pick. You only earn once your payment goes through.`
-              : `Free to play, paid from ${merchant}’s own pot.`}
+              ? `${chosen.label} is your pick: if it happens, ${chosen.winsBack ? usd(chosen.winsBack) : 'your cashback'} lands in your wallet. ${ready && attached ? 'Locked to this payment.' : 'Only once your payment goes through.'}`
+              : `Pick what happens and get cashback if you’re right. Free, paid by ${merchant}.`}
           </span>
         </div>
       </div>
