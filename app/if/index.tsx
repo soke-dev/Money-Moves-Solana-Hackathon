@@ -131,36 +131,6 @@ export default function MovesIfHome() {
         ))}
       </View>
 
-      {/* Calls open right now: tap a side to back it */}
-      {events.length ? (
-        <>
-          <Label>OPEN CALLS</Label>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} style={s.railWrap}>
-            {events.slice(0, 8).map((e) => (
-              <View key={e.eventKey} style={[s.market, { backgroundColor: colors.card }]}>
-                <Text style={[s.marketWhen, { color: colors.primary }]}>{new Date(e.endsAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }).toUpperCase()}</Text>
-                <Text style={[s.marketTitle, { color: colors.foreground }]} numberOfLines={2}>
-                  {e.title}
-                </Text>
-                <View style={{ gap: 12, marginTop: 12 }}>
-                  {e.legs.slice(0, 3).map((l) => (
-                    <Pressable key={l.marketId} onPress={() => router.push(`/if/bet?leg=${l.marketId}` as any)} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-                      <View style={s.legRow}>
-                        <Text style={[s.legLabel, { color: colors.foreground }]} numberOfLines={1}>
-                          {l.label}
-                        </Text>
-                        <Text style={[s.legPct, { color: colors.foreground }]}>{pct(l.yes)}</Text>
-                      </View>
-                      <OddsBar p={l.yes} />
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-        </>
-      ) : null}
-
       {/* The three most recent still open; the rest on Your calls */}
       <Label
         right={
@@ -187,6 +157,33 @@ export default function MovesIfHome() {
           </Rise>
         ))}
       </View>
+
+      {/* Part of In play: calls open right now, compact in one row; tap one to back a side */}
+      {events.length ? (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} style={[s.railWrap, { marginTop: 10 }]}>
+            {events.slice(0, 10).map((e) => (
+              <Pressable
+                key={e.eventKey}
+                onPress={() => router.push("/if/bet" as any)}
+                style={({ pressed }) => [s.market, { backgroundColor: colors.card }, pressed && { opacity: 0.7 }]}
+              >
+                <View style={s.marketHead}>
+                  <Text style={[s.marketTitle, { color: colors.foreground }]} numberOfLines={1}>
+                    {e.title}
+                  </Text>
+                  <Text style={[s.marketWhen, { color: colors.mutedForeground }]}>
+                    {new Date(e.endsAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                  </Text>
+                </View>
+                <Text style={[s.marketLegs, { color: colors.mutedForeground }]} numberOfLines={1}>
+                  {e.legs.map((l) => `${l.label} ${pct(l.yes)}`).join("  ·  ")}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : null}
     </IfScreen>
   );
 }
@@ -209,12 +206,11 @@ const s = StyleSheet.create({
   startTitle: { fontSize: 16, fontFamily: "Inter_700Bold", letterSpacing: -0.2 },
   startBody: { fontSize: 13, lineHeight: 18, fontFamily: "Inter_400Regular", marginTop: 3 },
 
-  market: { width: 232, borderRadius: 22, padding: 16 },
-  marketWhen: { fontFamily: MONO, fontSize: 10, letterSpacing: 1.2 },
-  marketTitle: { fontSize: 16, lineHeight: 21, fontFamily: "Inter_700Bold", marginTop: 6, minHeight: 42 },
-  legRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  legLabel: { flex: 1, fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
-  legPct: { fontSize: 13.5, fontFamily: "Inter_700Bold" },
+  market: { width: 228, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  marketHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  marketTitle: { flex: 1, fontSize: 13.5, fontFamily: "Inter_700Bold" },
+  marketWhen: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  marketLegs: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 4 },
 
   empty: { borderWidth: 1, borderStyle: "dashed", borderRadius: 22, padding: 22, alignItems: "center", gap: 6 },
   emptyTitle: { fontSize: 15, fontFamily: "Inter_700Bold" },

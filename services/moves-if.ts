@@ -6,6 +6,7 @@
  * with the person's own Solana key, and submitted back. `run` does all three.
  */
 import { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "./api";
 import { signSolanaTransaction } from "./wallet-core";
 
@@ -128,12 +129,33 @@ export const movesIf = {
     run(() => post(`/rewards/${id}/${action}`, { toRecipient })),
 };
 
-/** Whether Moves If shows at all (the Finance tile). Shut by default. */
+/**
+ * Whether Moves If shows at all (the Finance tiles, the Home card). Shut by
+ * default. Remembered in memory and on the device, so the tiles appear with
+ * everything else instead of after a round trip; the server is asked again
+ * each time in the background and has the last word.
+ */
+const ACCESS_KEY = "movesif:open";
+let knownOpen: boolean | null = null;
 export function useMovesIfOpen(): boolean {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(knownOpen ?? false);
   useEffect(() => {
     let live = true;
-    movesIf.access().then((a) => live && setOpen(!!a.open));
+    if (knownOpen === null) {
+      AsyncStorage.getItem(ACCESS_KEY)
+        .then((v) => {
+          if (live && knownOpen === null && v != null) setOpen(v === "1");
+        })
+        .catch(() => {});
+    }
+    // Only a real answer changes it: a dropped connection leaves what we knew.
+    get("/access")
+      .then((a: { open?: boolean }) => {
+        knownOpen = !!a?.open;
+        AsyncStorage.setItem(ACCESS_KEY, knownOpen ? "1" : "0").catch(() => {});
+        if (live) setOpen(knownOpen);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };
