@@ -519,14 +519,15 @@ function Picks({ preds }: { preds: Pred[] }) {
 const SPEND = [500, 1200, 2000]
 
 function Checkout({ promo, open, pot, base, reload, onNew }: { promo: Promo; open: Ev[]; pot: Pot | null; base: string; reload: () => Promise<unknown> | void; onNew?: () => void }) {
-  const [eventKey, setEventKey] = useState<string | null>(promo.eventKey)
+  // Nothing chosen yet: the checkout shows the next open prediction, so that's what's selected here.
+  const [eventKey, setEventKey] = useState<string | null>(promo.eventKey ?? open[0]?.eventKey ?? null)
   const [spendBps, setSpendBps] = useState(promo.spendBps)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
-    setEventKey(promo.eventKey)
+    setEventKey(promo.eventKey ?? open[0]?.eventKey ?? null)
     setSpendBps(promo.spendBps)
-  }, [promo.eventKey, promo.spendBps])
+  }, [promo.eventKey, promo.spendBps, open[0]?.eventKey])
   const order = 40
   const spend = Math.min((order * spendBps) / 10_000, pot?.maxPerOrder ?? 5)
   const chosen = open.find((e) => e.eventKey === eventKey)

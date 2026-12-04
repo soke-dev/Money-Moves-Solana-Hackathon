@@ -18,7 +18,8 @@ export type IfEvent = { eventKey: string; title: string; category: string; endsA
 
 const PROMO = (businessId: string) => `movesif:promo:${businessId}`;
 const PICK = (paymentId: string) => `movesif:pick:${paymentId}`;
-const DEFAULT: Promo = { active: false, eventKey: null, spendBps: 1200 };
+/** On until the business pauses it; with no prediction chosen, its next open one shows. */
+const DEFAULT: Promo = { active: true, eventKey: null, spendBps: 1200 };
 
 export function movesIfAllowed(businessId: string): boolean {
   return env.MOVES_IF_BUSINESSES.includes("*") || env.MOVES_IF_BUSINESSES.includes(businessId);
@@ -57,25 +58,43 @@ function budgetFor(p: Payment, promo: Promo, ev: Events): number {
   return Math.max(0, Math.min(want, ev.maxPerOrder, ev.free));
 }
 
-/** What the checkout shows: the business's prediction, each pick's odds and what it wins. */
-export async function checkoutOffer(p: Payment) {
-  if (!movesIfAllowed(p.businessId) || p.status !== "OPEN") return null;
-  const promo = await getPromo(p.businessId);
-  if (!promo.active || !promo.eventKey) return null;
-  const all = await ifEvents(p.businessId);
-  const ev = all.events.find((e) => e.eventKey === promo.eventKey);
+/**
+ * What the checkout shows for an order of this size: the business's
+ * prediction, each pick's chance and what it would win. Shared by the payment
+ * (after "Pay") and the link itself (before any payment exists).
+ */
+export async function offerFor(businessId: string, orderUsd: number) {
+  if (!movesIfAllowed(businessId)) return null;
+  const promo = await getPromo(businessId);
+  if (!promo.active) return null;
+  const all = await ifEvents(businessId);
+  const ev = (promo.eventKey && all.events.find((e) => e.eventKey === promo.eventKey)) || all.events[0];
   if (!ev) return null;
-  const budget = budgetFor(p, promo, all);
+  const budget = Math.max(0, Math.min(orderUsd * (promo.spendBps / 10_000), all.maxPerOrder, all.free));
   if (budget < 0.1) return null;
-  const pick = await prisma.setting.findUnique({ where: { key: PICK(p.id) } });
   return {
     title: ev.title,
     endsAt: ev.endsAt,
     source: ev.source,
+    spendUsd: Math.round(budget * 100) / 100,
     // A YES share pays $1; the pm-AMM keeps 2% of each buy.
     picks: ev.legs.map((l) => ({ marketId: l.marketId, label: l.label, chance: l.yes, winsBack: l.yes ? Math.round(((budget * 0.98) / l.yes) * 100) / 100 : null })),
-    chosen: (pick?.value as Pick | undefined) ?? null,
   };
+}
+
+export async function checkoutOffer(p: Payment) {
+  if (p.status !== "OPEN") return null;
+  const offer = await offerFor(p.businessId, p.amountCents / 100);
+  if (!offer) return null;
+  const pick = await prisma.setting.findUnique({ where: { key: PICK(p.id) } });
+  return { ...offer, chosen: (pick?.value as Pick | undefined) ?? null };
+}
+
+/** The offer for a payment link or outlet, before a payment exists. */
+export async function offerForSlug(slug: string, orderUsd: number) {
+  const link = await prisma.paymentLink.findUnique({ where: { slug }, select: { businessId: true } });
+  const owner = link ?? (await prisma.outlet.findUnique({ where: { slug }, select: { businessId: true } }));
+  return owner ? offerFor(owner.businessId, orderUsd) : null;
 }
 
 export async function savePick(p: Payment, pick: Pick) {
