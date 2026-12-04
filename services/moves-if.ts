@@ -10,8 +10,21 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "./api";
 import { signSolanaTransaction } from "./wallet-core";
 
-export type IfLeg = { marketId: string; label: string; yes: number | null; winningSide: string | null; status: string };
-export type IfEvent = { eventKey: string; title: string; category: "SPORT" | "CRYPTO" | "PEG"; endsAt: string; source: string; status: string; legs: IfLeg[] };
+/** A leg: an outcome. In a pool, `yes` is its share of the pot and `staked` what's on it. */
+export type IfLeg = { marketId: string; label: string; yes: number | null; winningSide: string | null; status: string; staked?: number };
+/** POOL: an open pool (pot, people in, entries close at `closesAt`); PEG: stablecoin cover. */
+export type IfEvent = {
+  eventKey: string;
+  title: string;
+  category: "SPORT" | "CRYPTO" | "PEG" | "POOL";
+  endsAt: string;
+  closesAt?: string;
+  pot?: number;
+  people?: number;
+  source: string;
+  status: string;
+  legs: IfLeg[];
+};
 
 export type IfBet = {
   id: string;
@@ -32,7 +45,7 @@ export type IfBet = {
 };
 export type IfPosition = {
   id: string;
-  kind: "BET" | "SHIELD" | "PREDICTION";
+  kind: "BET" | "SHIELD" | "PREDICTION" | "POOL";
   betId: string | null;
   title: string;
   side: "yes" | "no";
@@ -45,6 +58,8 @@ export type IfPosition = {
   status: "OPEN" | "CASHED" | "WON" | "LOST" | "COLLECTED";
   endsAt: string;
   address: string | null;
+  /** Pools: the pot right now. */
+  pot?: number | null;
 };
 export type IfReward = {
   id: string;
@@ -111,6 +126,8 @@ export const movesIf = {
   onchain: (address: string): Promise<{ address: string; txs: { sig: string; at: string | null; ok: boolean; mine: boolean }[] }> =>
     get(`/onchain/${encodeURIComponent(address)}`),
 
+  /** Back a call: put money on an outcome in an open pool. */
+  enterPool: (outcomeId: string, amount: number) => run(() => post(`/pools/${outcomeId}/enter`, { amount })),
   publicBet: (marketId: string, opponent: string, stake: number) => run(() => post("/bets", { kind: "PUBLIC", marketId, opponent, stake })),
   personalBet: (b: { opponent: string; referee?: string; condition: string; stake: number; deadline: Date }) =>
     run(() => post("/bets", { kind: "PERSONAL", ...b, deadline: b.deadline.toISOString() })),

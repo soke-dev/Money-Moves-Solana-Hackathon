@@ -16,6 +16,7 @@ import { openMarket, operatorClient, resolveMarket } from "./markets";
 import { decision } from "./bets";
 import { sweepRewards } from "./rewards";
 import { runPots } from "./pots";
+import { runOpenPools } from "./open-pools";
 import { announceBet } from "./notify";
 
 async function settleDataMarkets() {
@@ -138,6 +139,7 @@ export function startMovesIfWorker() {
       await sweepRewards();
       await keepCoverOpen().catch((e: any) => console.warn("[MOVES-IF] cover", e?.message));
       await runPots().catch((e: any) => console.warn("[MOVES-IF] pots", e?.message));
+      await runOpenPools().catch((e: any) => console.warn("[MOVES-IF] open pools", e?.message));
       await refillTestMoney().catch((e: any) => console.warn("[MOVES-IF] refill", e?.message));
     } catch (e: any) {
       console.warn("[MOVES-IF] worker", e?.message);

@@ -91,7 +91,7 @@ export function MovesIf() {
   const ended = (m: Market) => new Date(m.endsAt).getTime() < Date.now()
   return (
     <div className="space-y-5">
-      <Panel title="Moves If" sub="Bets, rewards, shields and checkout predictions on Solana devnet, with test money only. Who sees it: MOVES_IF_USERS (app) and MOVES_IF_BUSINESSES (Business).">
+      <Panel title="Moves If" sub="Open pools (matches and prices), bets between friends, rewards, cover and checkout predictions on Solana devnet, with test money only. A pool: anyone joins until kick-off, winners split the pot. Who sees it: MOVES_IF_USERS (app) and MOVES_IF_BUSINESSES (Business).">
         <div className="px-4 pb-4 text-[13px]" style={{ color: C.dim }}>
           {!ready ? 'Not set up: MOVES_IF_OPERATOR_SECRET is missing.' : counts ? `${counts.bets} bets · ${counts.rewards} rewards · ${counts.positions} positions` : 'Loading…'}
         </div>
@@ -100,14 +100,17 @@ export function MovesIf() {
       <Panel title="Open an event">
         <div className="px-4 pb-4 grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
           <select className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={kind} onChange={(e) => setKind(e.target.value as any)}>
-            <option value="SPORT">Match (settled by result here)</option>
-            <option value="CRYPTO">BTC price line (Pyth)</option>
+            <option value="SPORT">Match pool (you enter the result)</option>
+            <option value="CRYPTO">BTC price pool (Pyth)</option>
             <option value="PEG">Stablecoin peg cover (Pyth)</option>
           </select>
           <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} placeholder={kind === 'SPORT' ? 'Arsenal vs Chelsea' : kind === 'CRYPTO' ? 'Bitcoin on Friday' : 'Stablecoin cover, December'} value={title} onChange={(e) => setTitle(e.target.value)} />
           {kind === 'SPORT' ? <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={legs} onChange={(e) => setLegs(e.target.value)} placeholder="Arsenal win, Draw, Chelsea win" /> : null}
           {kind === 'CRYPTO' ? <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={line} onChange={(e) => setLine(e.target.value)} placeholder="150000" inputMode="decimal" /> : null}
-          <input type="datetime-local" className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={ends} onChange={(e) => setEnds(e.target.value)} />
+          <label className="flex flex-col gap-1 text-[11.5px]" style={{ color: C.dim }}>
+            {kind === 'SPORT' ? 'Kick-off (entries close)' : kind === 'CRYPTO' ? 'Price checked at' : 'Covered until'}
+            <input type="datetime-local" className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={ends} onChange={(e) => setEnds(e.target.value)} />
+          </label>
           <button className={btnCls} style={{ background: C.lime, color: '#0a0a0a' }} disabled={busy || !title || !ends} onClick={open}>
             {busy ? 'Opening…' : 'Open event'}
           </button>
@@ -132,6 +135,11 @@ export function MovesIf() {
               {m.status === 'OPEN' && m.category !== 'BUSINESS' && !ended(m) ? (
                 <button className={btnCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} onClick={() => close(m)}>
                   Close
+                </button>
+              ) : null}
+              {m.status === 'OPEN' && m.category === 'POOL' && ended(m) && !m.source.startsWith('Pyth') ? (
+                <button className={btnCls} style={{ background: C.lime, color: '#0a0a0a' }} onClick={() => resolve(m.id, 'yes')}>
+                  This won
                 </button>
               ) : null}
               {m.status === 'OPEN' && m.category === 'SPORT' && ended(m) ? (

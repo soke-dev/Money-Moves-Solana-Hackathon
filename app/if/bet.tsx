@@ -27,8 +27,14 @@ function MarketCard({ e, leg, onPick }: { e: IfEvent; leg: string | null; onPick
         <Text style={[cs.title, { color: colors.foreground }]} numberOfLines={1}>
           {e.title}
         </Text>
-        <Text style={[cs.when, { color: colors.mutedForeground }]}>{when(e.endsAt)}</Text>
+        <Text style={[cs.when, { color: colors.mutedForeground }]}>{e.closesAt ? `Closes ${when(e.closesAt)}` : when(e.endsAt)}</Text>
       </View>
+      {e.pot != null ? (
+        <Text style={[cs.pot, { color: colors.mutedForeground }]}>
+          Pot <Text style={{ color: colors.foreground, fontFamily: "Inter_700Bold" }}>{money(e.pot)}</Text>
+          {e.people ? ` · ${e.people} in` : ""}
+        </Text>
+      ) : null}
       <View style={cs.chips}>
         {e.legs.map((l) => {
           const on = leg === l.marketId;
@@ -43,7 +49,7 @@ function MarketCard({ e, leg, onPick }: { e: IfEvent; leg: string | null; onPick
               <Text style={[cs.chipLabel, { color: on ? colors.primaryForeground : colors.foreground }]} numberOfLines={1}>
                 {l.label}
               </Text>
-              <Text style={[cs.chipPct, { color: on ? colors.primaryForeground : colors.mutedForeground }]}>{pct(l.yes)}</Text>
+              <Text style={[cs.chipPct, { color: on ? colors.primaryForeground : colors.mutedForeground }]}>{l.yes == null ? "No one yet" : `${pct(l.yes)} of pot`}</Text>
             </Pressable>
           );
         })}
@@ -60,6 +66,7 @@ const cs = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 },
   title: { flex: 1, fontSize: 15, fontFamily: "Inter_700Bold" },
   when: { fontSize: 11.5, fontFamily: "Inter_500Medium" },
+  pot: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 3, paddingHorizontal: 2 },
   chips: { flexDirection: "row", gap: 6, marginTop: 10 },
   chip: { flex: 1, minWidth: 0, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 8, alignItems: "center" },
   chipLabel: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
@@ -80,13 +87,13 @@ export default function NewBet() {
   const [condition, setCondition] = useState("");
   const [stake, setStake] = useState("20");
   const [by, setBy] = useState<Deadline>({ id: "1d" });
-  const [quote, setQuote] = useState<{ price: number; winsUsd: number } | null>(null);
+  const [quote, setQuote] = useState<{ price: number; winsUsd: number; pot?: number } | null>(null);
   const [slideKey, setSlideKey] = useState(0);
 
   useEffect(() => {
     movesIf
       .events()
-      .then((e) => setEvents(e.filter((x) => x.category !== "PEG")))
+      .then((e) => setEvents(e.filter((x) => x.category === "POOL")))
       .catch(() => setEvents([]));
   }, []);
 
@@ -104,9 +111,9 @@ export default function NewBet() {
   }, [events, leg]);
 
   // Every username typed has to check out before anything can be sent.
-  const oppCheck = useUserCheck(opponent);
+  const oppCheck = useUserCheck(mode === "PERSONAL" ? opponent : "");
   const refCheck = useUserCheck(mode === "PERSONAL" ? referee : "");
-  const namesOk = namePasses(oppCheck) && (mode === "PUBLIC" || !referee || namePasses(refCheck));
+  const namesOk = mode === "PUBLIC" || (namePasses(oppCheck) && (!referee || namePasses(refCheck)));
   const ready = amt >= 1 && namesOk && (mode === "PUBLIC" ? !!leg : condition.trim().length >= 3);
   const them = opponent ? `@${opponent}` : "Your friend";
 
@@ -118,14 +125,11 @@ export default function NewBet() {
       void flow.start({
         amount: amt,
         to: `${picked?.l.label}`,
-        dest: { label: "The market", icon: "ball" },
-        action: () => movesIf.publicBet(leg!, opponent, amt),
-        headline: "Call placed",
+        dest: { label: "The pot", icon: "ball" },
+        action: () => movesIf.enterPool(leg!, amt),
+        headline: "You’re in",
         sub: `${picked?.e.title}: ${picked?.l.label}`,
-        rows: [
-          { icon: "person-outline", label: "Against", value: them },
-          { icon: "trending-up-outline", label: "If you’re right", value: quote ? money(quote.winsUsd) : "At market odds" },
-        ],
+        rows: [{ icon: "trending-up-outline", label: "If it happens, now", value: quote ? money(quote.winsUsd) : "Your share of the pot" }],
       });
     } else {
       const deadline = deadlineOf(by, WHEN);
@@ -146,11 +150,11 @@ export default function NewBet() {
     <IfScreen
       eyebrow="BACK A CALL"
       title={mode === "PUBLIC" ? "Pick your side" : "Settle it with a friend"}
-      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" && !leg ? "Pick a side first" : mode === "PERSONAL" && condition.trim().length < 3 ? "Write the call first" : opponent.length < 2 ? "Who are you against?" : !namesOk ? (oppCheck.state === "checking" || refCheck.state === "checking" ? "Checking usernames…" : "Check the username") : "Add an amount"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
+      footer={<SlideToConfirm label={ready ? `Slide to put in ${money(amt)}` : mode === "PUBLIC" && !leg ? "Pick a side first" : mode === "PUBLIC" ? "Add an amount" : condition.trim().length < 3 ? "Write the call first" : opponent.length < 2 ? "Who are you against?" : !namesOk ? (oppCheck.state === "checking" || refCheck.state === "checking" ? "Checking usernames…" : "Check the username") : "Add an amount"} onConfirm={place} disabled={!ready} resetKey={slideKey} />}
     >
       <Segment
         options={[
-          { id: "PUBLIC", label: "Match or price" },
+          { id: "PUBLIC", label: "Open pool" },
           { id: "PERSONAL", label: "Between friends" },
         ]}
         value={mode}
@@ -159,7 +163,8 @@ export default function NewBet() {
 
       {mode === "PUBLIC" ? (
         <>
-          {events == null ? <Body style={{ marginTop: 20 }}>Finding open calls…</Body> : null}
+          <Body style={{ marginTop: 14, fontSize: 13 }}>Anyone can join. Everyone who calls it right splits the pot by what they put in.</Body>
+          {events == null ? <Body style={{ marginTop: 20 }}>Finding open pools…</Body> : null}
           {events && events.length === 0 ? <Body style={{ marginTop: 20 }}>Nothing open right now. New matches and price calls land here.</Body> : null}
           {events && events.length ? <Label>PICK YOUR SIDE</Label> : null}
           <View style={{ gap: 10 }}>
@@ -182,10 +187,14 @@ export default function NewBet() {
         </>
       )}
 
-      <Label>AGAINST</Label>
-      <Group>
-        <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={opponent} onChangeText={setOpponent} check={oppCheck} />
-      </Group>
+      {mode === "PERSONAL" ? (
+        <>
+          <Label>AGAINST</Label>
+          <Group>
+            <FieldRow label="THEIR MONEY MOVES USERNAME" handle placeholder="tolu" value={opponent} onChangeText={setOpponent} check={oppCheck} />
+          </Group>
+        </>
+      ) : null}
 
       <Label>{mode === "PUBLIC" ? "YOU PUT IN" : "EACH OF YOU PUTS IN"}</Label>
       <AmountInput value={stake} onChange={setStake} presets={[5, 10, 20, 50]} caption="USDC" />
@@ -194,10 +203,10 @@ export default function NewBet() {
         <Rise>
           <Group style={{ marginTop: 14 }}>
             <Stat k="Your side" v={picked.l.label} />
-            <Stat k="Chance now" v={pct(quote?.price ?? picked.l.yes)} />
-            <Stat k="If you’re right" v={quote ? money(quote.winsUsd) : "…"} strong />
+            <Stat k="Pot with you in" v={quote?.pot != null ? money(quote.pot) : "…"} />
+            <Stat k="If it happens, as it stands" v={quote ? money(quote.winsUsd) : "…"} strong />
           </Group>
-          <Note text={`${them} takes the other side at today’s odds. Either of you can sell your side before it ends.`} />
+          <Note text="What you win moves as people join: more on the other sides means more for you. If nobody picks the result, everyone gets their stake back. Paid to your wallet automatically." />
         </Rise>
       ) : null}
 

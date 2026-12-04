@@ -16,7 +16,7 @@ import { IfEvent, IfMine, isFinished, money, movesIf, pct } from "@/services/mov
 
 
 const START = [
-  { kind: "call" as const, href: "/if/bet", title: "Back a call", body: "Pick a side on a match or a price, and sell it back any time before the end." },
+  { kind: "call" as const, href: "/if/bet", title: "Back a call", body: "Join the pot on a match or a price. Everyone who calls it right splits it." },
   { kind: "friends" as const, href: "/if/bet?mode=friends", title: "Settle it with a friend", body: "Anything you two disagree on. Agree on the winner, or let a referee decide." },
   { kind: "reward" as const, href: "/if/reward", title: "Reward a goal", body: "Lock money for someone. It’s theirs the moment they pull it off." },
 ];
@@ -37,7 +37,7 @@ export default function MovesIfHome() {
       const [m, b, e] = await Promise.all([movesIf.mine(), movesIf.balance(), movesIf.events().catch(() => [] as IfEvent[])]);
       setMine(m);
       setBal(b.usd);
-      setEvents(e.filter((x) => x.category !== "PEG"));
+      setEvents(e.filter((x) => x.category === "POOL"));
     } catch (e: any) {
       setErr(e?.response?.data?.error || "Couldn’t load Moves If. Pull down to try again.");
     }
@@ -173,7 +173,7 @@ export default function MovesIfHome() {
                     {e.title}
                   </Text>
                   <Text style={[s.marketWhen, { color: colors.mutedForeground }]}>
-                    {new Date(e.endsAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                    {e.pot != null ? `Pot $${e.pot.toFixed(0)}` : new Date(e.endsAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}
                   </Text>
                 </View>
                 <Text style={[s.marketLegs, { color: colors.mutedForeground }]} numberOfLines={1}>

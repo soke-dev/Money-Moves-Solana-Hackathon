@@ -1,6 +1,7 @@
 /** Your calls and rewards as one list, and the row each one is drawn with. */
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
 import { IfMine, isFinished, money, statusLabel } from "@/services/moves-if";
 
@@ -20,6 +21,18 @@ export function playItems(mine: IfMine | null): PlayItem[] {
       amount: b.stake,
       status: b.status,
     })),
+    ...mine.positions
+      .filter((p) => p.kind === "POOL")
+      .map((p) => ({
+        key: `p-${p.id}`,
+        id: p.id,
+        href: `/if/detail?kind=position&id=${p.id}`,
+        title: p.title,
+        people: [] as string[],
+        sub: p.status === "OPEN" ? `Open pool · pays ${money(p.ifRight)} as it stands` : p.won ? `Paid ${money(p.won)}` : "Open pool",
+        amount: p.stake,
+        status: p.status,
+      })),
     ...mine.rewards.map((r) => ({
       key: `r-${r.id}`,
       id: r.id,
@@ -45,6 +58,11 @@ export function PlayRow({ it, onPress, quiet }: { it: PlayItem; onPress: () => v
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.play, { backgroundColor: colors.card, opacity: quiet ? 0.75 : 1 }, pressed && { opacity: 0.7 }]}>
       <View style={s.faces}>
+        {it.people.length === 0 ? (
+          <View style={[s.face, { backgroundColor: colors.primary, borderColor: colors.card }]}>
+            <Feather name="users" size={13} color={colors.primaryForeground} />
+          </View>
+        ) : null}
         {it.people.slice(0, 2).map((p, i) => (
           <View key={i} style={[s.face, { backgroundColor: i ? colors.muted : colors.primary, borderColor: colors.card, marginLeft: i ? -10 : 0 }]}>
             <Text style={[s.faceText, { color: i ? colors.foreground : colors.primaryForeground }]}>{p.replace("@", "").charAt(0).toUpperCase()}</Text>
@@ -56,7 +74,7 @@ export function PlayRow({ it, onPress, quiet }: { it: PlayItem; onPress: () => v
           {it.title}
         </Text>
         <Text style={[s.playSub, { color: colors.mutedForeground }]} numberOfLines={1}>
-          {it.people.join(" · ")} · {it.sub}
+          {it.people.length ? `${it.people.join(" · ")} · ` : ""}{it.sub}
         </Text>
       </View>
       <View style={{ alignItems: "flex-end" }}>

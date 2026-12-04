@@ -24,6 +24,7 @@ import {
 import { createReward, prepareRewardAction } from "../lib/moves-if/rewards";
 import { submitForUser } from "../lib/moves-if/tx";
 import { announceBet } from "../lib/moves-if/notify";
+import { poolEvents, poolPositionView, poolQuote, prepareEnterPool } from "../lib/moves-if/open-pools";
 
 const router = Router();
 router.use(requireAuth, requireActiveSession);
@@ -80,7 +81,7 @@ router.post("/balance/top-up", async (req: Request, res) => {
 /** Open events with live odds per leg. */
 router.get("/events", async (_req: Request, res) => {
   try {
-    const rows = await prisma.ifMarket.findMany({ where: { status: "OPEN", category: { not: "BUSINESS" }, endsAt: { gt: new Date() } }, orderBy: { endsAt: "asc" }, take: 40 });
+    const rows = await prisma.ifMarket.findMany({ where: { status: "OPEN", category: "PEG", endsAt: { gt: new Date() } }, orderBy: { endsAt: "asc" }, take: 40 });
     const prices: Record<string, number> = {};
     await Promise.all(
       rows.map(async (r) => {
@@ -89,7 +90,7 @@ router.get("/events", async (_req: Request, res) => {
         } catch {}
       }),
     );
-    res.json({ events: eventView(rows, prices) });
+    res.json({ events: [...(await poolEvents()), ...eventView(rows, prices)] });
   } catch (e) {
     fail(res, e);
   }
@@ -99,6 +100,10 @@ router.get("/quote", async (req: Request, res) => {
   try {
     const q = z.object({ marketId: z.string(), side: z.enum(["yes", "no"]), stake: z.coerce.number().positive() }).parse(req.query);
     const m = await prisma.ifMarket.findUniqueOrThrow({ where: { id: q.marketId } });
+    if (m.category === "POOL") {
+      const p = await poolQuote(m.id, q.stake);
+      return res.json({ price: p.share, shares: 0, winsUsd: p.winsUsd, pot: p.pot });
+    }
     res.json(await quoteBuy(m.marketPda, q.side, q.stake));
   } catch (e) {
     fail(res, e);
@@ -136,6 +141,16 @@ router.post("/bets/:id/join", async (req: Request, res) => {
     fail(res, e);
   }
 });
+/** Back a call: put money on an outcome in an open pool. */
+router.post("/pools/:id/enter", async (req: Request, res) => {
+  try {
+    const { amount } = z.object({ amount: z.number().min(1).max(10_000) }).parse(req.body);
+    res.json(await prepareEnterPool(req.user!.userId, String(req.params.id), amount));
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
 router.post("/bets/:id/decline", async (req: Request, res) => {
   const bet = await prisma.ifBet.findUnique({ where: { id: String(req.params.id) } });
   if (!bet || bet.opponentId !== req.user!.userId || bet.status !== "INVITED") return res.status(400).json({ error: "This bet isn't open to you." });
@@ -265,6 +280,26 @@ router.get("/mine", async (req: Request, res) => {
     const posView = await Promise.all(
       positions.map(async (p) => {
         const m = mById[p.marketId];
+        if (p.kind === "POOL") {
+          const v = await poolPositionView(p).catch(() => null);
+          return {
+            id: p.id,
+            kind: p.kind,
+            betId: null,
+            title: v?.title ?? "",
+            side: p.side,
+            stake: fromRaw(p.stakeRaw),
+            shares: 0,
+            worth: null,
+            ifRight: v?.ifRight ?? 0,
+            cashed: 0,
+            won: fromRaw(p.wonRaw),
+            status: p.status,
+            endsAt: v?.endsAt ?? m?.endsAt,
+            address: v?.address ?? null,
+            pot: v?.pot ?? null,
+          };
+        }
         let worth: number | null = null;
         if (p.status === "OPEN" && m?.status === "OPEN") {
           try {

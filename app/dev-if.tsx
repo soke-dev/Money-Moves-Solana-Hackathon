@@ -28,8 +28,11 @@ const EVENTS: IfEvent[] = [
   {
     eventKey: "ars-che",
     title: "Arsenal vs Chelsea",
-    category: "SPORT",
-    endsAt: soon(50),
+    category: "POOL",
+    endsAt: soon(52),
+    closesAt: soon(50),
+    pot: 340,
+    people: 12,
     source: "the official result",
     status: "OPEN",
     legs: [
@@ -38,7 +41,7 @@ const EVENTS: IfEvent[] = [
       { marketId: "m3", label: "Chelsea win", yes: 0.24, winningSide: null, status: "OPEN" },
     ],
   },
-  { eventKey: "btc", title: "Bitcoin on Friday", category: "CRYPTO", endsAt: soon(70), source: "Pyth BTC/USD", status: "OPEN", legs: [{ marketId: "m4", label: "Above $100,000", yes: 0.41, winningSide: null, status: "OPEN" }] },
+  { eventKey: "btc", title: "Bitcoin on Friday", category: "POOL", endsAt: soon(70), closesAt: soon(69), pot: 85, people: 4, source: "Pyth BTC/USD", status: "OPEN", legs: [{ marketId: "m4", label: "Above $100,000", yes: 0.41, winningSide: null, status: "OPEN" }] },
   {
     eventKey: "peg",
     title: "Stablecoin cover, December",
@@ -89,7 +92,7 @@ function Preview() {
         throw { response: { data: { error: "We couldn’t find that username." } } };
       },
       events: async () => EVENTS,
-      quote: async (_m: string, _s: string, stake: number) => ({ price: 0.52, shares: stake / 0.52, winsUsd: (stake * 0.98) / 0.52 }),
+      quote: async (_m: string, _s: string, stake: number) => ({ price: 0.52, shares: 0, winsUsd: ((340 + stake) * stake) / (176.8 + stake), pot: 340 + stake }),
     });
     if (Platform.OS === "web") setEntrances(false);
     setReady(true);

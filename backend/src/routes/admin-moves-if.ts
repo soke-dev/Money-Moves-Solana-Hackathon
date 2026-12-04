@@ -9,6 +9,7 @@ import { requireAdmin } from "./admin";
 import { openMarket, operatorClient, resolveMarket } from "../lib/moves-if/markets";
 import { PublicKey } from "@solana/web3.js";
 import { ifOperator } from "../lib/moves-if/config";
+import { cancelPool, openPool, settlePool } from "../lib/moves-if/open-pools";
 import { ifReady } from "../lib/moves-if/config";
 
 const router = Router();
@@ -36,8 +37,19 @@ router.post("/events", async (req: Request, res: Response) => {
         source: z.string().min(2).max(80),
         legs: z.array(z.object({ label: z.string().min(1).max(40), initialPriceBps: z.number().int().min(100).max(9900).optional(), threshold: z.number().optional(), pythFeed: z.string().optional() })).min(1).max(6),
         seedUsd: z.number().min(20).max(1000).optional(),
+        /** Kick-off: entries close. Matches and prices are open pools now. */
+        closesAt: z.coerce.date().optional(),
       })
       .parse(req.body);
+    if (b.category !== "PEG") {
+      const closesAt = b.closesAt ?? new Date(b.endsAt.getTime() - (b.category === "CRYPTO" ? 10 * 60_000 : 0));
+      const endsAt = b.category === "SPORT" && !b.closesAt ? new Date(b.endsAt.getTime() + 2 * 3600_000) : b.endsAt;
+      const rows =
+        b.category === "CRYPTO"
+          ? await openPool({ eventKey: b.eventKey, title: b.title, outcomes: [b.legs[0].label, `Below that`], closesAt, endsAt, source: b.source, pythFeed: b.legs[0].pythFeed, threshold: b.legs[0].threshold })
+          : await openPool({ eventKey: b.eventKey, title: b.title, outcomes: b.legs.map((l) => l.label), closesAt, endsAt, source: b.source });
+      return res.json({ markets: rows.map((m) => ({ id: m.id, label: m.label, marketPda: m.marketPda })) });
+    }
     const created = [];
     for (const leg of b.legs) {
       created.push(
@@ -59,6 +71,11 @@ router.post("/markets/:id/close", async (req: Request, res: Response) => {
   try {
     const m = await prisma.ifMarket.findUniqueOrThrow({ where: { id: String(req.params.id) } });
     if (m.status !== "OPEN") throw new Error("That market is already closed or settled.");
+    // A pool: called off, and everyone in it gets their stake back.
+    if (m.category === "POOL") {
+      await cancelPool(m.id);
+      return res.json({ ok: true, recovered: 0 });
+    }
     if (m.category === "BUSINESS") throw new Error("A business's own prediction is theirs to settle.");
     const [held, bets] = await Promise.all([
       prisma.ifPosition.count({ where: { marketId: m.id, status: { in: ["OPEN", "WON"] } } }),
@@ -88,6 +105,12 @@ router.post("/markets/:id/close", async (req: Request, res: Response) => {
 router.post("/markets/:id/resolve", async (req: Request, res: Response) => {
   try {
     const { side } = z.object({ side: z.enum(["yes", "no"]) }).parse(req.body);
+    const row = await prisma.ifMarket.findUniqueOrThrow({ where: { id: String(req.params.id) } });
+    // A pool: this outcome happened; winners are paid straight away.
+    if (row.category === "POOL") {
+      await settlePool(row.id);
+      return res.json({ ok: true, market: { id: row.id, status: "RESOLVED", winningSide: "yes" } });
+    }
     const m = await resolveMarket(String(req.params.id), side);
     res.json({ ok: true, market: { id: m.id, status: m.status, winningSide: m.winningSide } });
   } catch (e: any) {

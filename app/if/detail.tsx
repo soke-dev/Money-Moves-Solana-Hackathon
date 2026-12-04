@@ -60,7 +60,7 @@ export default function IfDetail() {
   const bet = kind === "bet" ? mine?.bets.find((b) => b.id === id) : undefined;
   const reward = kind === "reward" ? mine?.rewards.find((r) => r.id === id) : undefined;
   const pos = kind === "position" ? mine?.positions.find((p) => p.id === id) : bet ? mine?.positions.find((p) => p.betId === bet.id) : undefined;
-  const eyebrow = bet ? (bet.kind === "PUBLIC" ? "A CALL ON A MARKET" : "A CALL BETWEEN FRIENDS") : reward ? (reward.role === "recipient" ? "A REWARD FOR YOU" : "A REWARD") : "STABLECOIN COVER";
+  const eyebrow = bet ? (bet.kind === "PUBLIC" ? "A CALL ON A MARKET" : "A CALL BETWEEN FRIENDS") : reward ? (reward.role === "recipient" ? "A REWARD FOR YOU" : "A REWARD") : pos?.kind === "POOL" ? "AN OPEN POOL" : "STABLECOIN COVER";
   const title = bet?.condition ?? reward?.condition ?? pos?.title ?? (mine ? "Not found" : "Loading…");
   const status = bet?.status ?? reward?.status ?? pos?.status;
 
@@ -69,7 +69,20 @@ export default function IfDetail() {
       {status ? <StatusLine status={status} /> : null}
       {bet ? <BetView bet={bet} pos={pos} busy={busy} quick={quick} run={run} /> : null}
       {reward ? <RewardView r={reward} busy={busy} quick={quick} run={run} /> : null}
-      {kind === "position" && pos ? (
+      {kind === "position" && pos && pos.kind === "POOL" ? (
+        <>
+          <Label>YOUR STAKE</Label>
+          <Group>
+            <Stat k="You put in" v={money(pos.stake)} />
+            <OnChainRows address={pos.address} />
+            {pos.pot != null ? <Stat k="Pot now" v={money(pos.pot)} /> : null}
+            {pos.status === "OPEN" ? <Stat k="If it happens, as it stands" v={money(pos.ifRight)} strong /> : null}
+            {pos.won ? <Stat k="Paid to your wallet" v={money(pos.won)} strong /> : null}
+          </Group>
+          <Note text="Everyone who calls it right splits the pot by what they put in. If nobody picks the result, every stake comes back. Paid to your wallet automatically." icon="users" />
+        </>
+      ) : null}
+      {kind === "position" && pos && pos.kind !== "POOL" ? (
         <>
           <PositionBlock p={pos} run={run} chain />
           <Note text="Settles itself from the Pyth price on chain. Nobody decides it, us included." icon="activity" />
