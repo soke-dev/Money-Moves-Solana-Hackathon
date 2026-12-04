@@ -1,7 +1,7 @@
 /** Reward a goal: money locked on chain, theirs when they pull it off. */
 import React, { useState } from "react";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, FieldRow, Group, IfScreen, Label, Pills, Steps, namePasses, useIfFlow, useUserCheck } from "@/components/if/ui";
+import { AmountInput, FieldRow, Group, IfScreen, Label, Pills, Steps, namePasses, useIfFlow, useUserCheck, DecideBy, deadlineOf, type Deadline } from "@/components/if/ui";
 import { money, movesIf } from "@/services/moves-if";
 
 const WHEN = [
@@ -23,7 +23,7 @@ export default function NewReward() {
   const [amount, setAmount] = useState("20");
   const [condition, setCondition] = useState("");
   const [referee, setReferee] = useState("");
-  const [by, setBy] = useState("1w");
+  const [by, setBy] = useState<Deadline>({ id: "1w" });
   const [slideKey, setSlideKey] = useState(0);
   const amt = Number(amount) || 0;
   const toCheck = useUserCheck(to);
@@ -36,7 +36,7 @@ export default function NewReward() {
 
   const lock = () => {
     if (!ready) return;
-    const deadline = new Date(Date.now() + WHEN.find((w) => w.id === by)!.ms);
+    const deadline = deadlineOf(by, WHEN);
     void flow.start({
       amount: amt,
       to: `@${to}`,
@@ -74,7 +74,7 @@ export default function NewReward() {
       </Group>
 
       <Label>DECIDE BY</Label>
-      <Pills options={WHEN} value={by} onChange={setBy} />
+      <DecideBy options={WHEN} value={by} onChange={setBy} />
 
       <Label>HOW IT PAYS</Label>
       <Steps

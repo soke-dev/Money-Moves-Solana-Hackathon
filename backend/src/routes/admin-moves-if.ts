@@ -6,7 +6,9 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAdmin } from "./admin";
-import { openMarket, resolveMarket } from "../lib/moves-if/markets";
+import { openMarket, operatorClient, resolveMarket } from "../lib/moves-if/markets";
+import { PublicKey } from "@solana/web3.js";
+import { ifOperator } from "../lib/moves-if/config";
 import { ifReady } from "../lib/moves-if/config";
 
 const router = Router();
@@ -45,6 +47,40 @@ router.post("/events", async (req: Request, res: Response) => {
     res.json({ markets: created.map((m) => ({ id: m.id, label: m.label, marketPda: m.marketPda })) });
   } catch (e: any) {
     res.status(400).json({ error: e?.message || "Couldn't open that event." });
+  }
+});
+
+/**
+ * Closes a market nobody has money in: hidden from the app at once, and our
+ * seed liquidity comes back. A market can't be deleted on chain; it just
+ * expires. With anyone's money in it, it stays open and settles at its end.
+ */
+router.post("/markets/:id/close", async (req: Request, res: Response) => {
+  try {
+    const m = await prisma.ifMarket.findUniqueOrThrow({ where: { id: String(req.params.id) } });
+    if (m.status !== "OPEN") throw new Error("That market is already closed or settled.");
+    if (m.category === "BUSINESS") throw new Error("A business's own prediction is theirs to settle.");
+    const [held, bets] = await Promise.all([
+      prisma.ifPosition.count({ where: { marketId: m.id, status: { in: ["OPEN", "WON"] } } }),
+      prisma.ifBet.count({ where: { marketId: m.id, status: { in: ["PENDING", "INVITED", "ACTIVE"] } } }),
+    ]);
+    if (held || bets) throw new Error("People have money in this market. It stays open and settles when it ends.");
+    let recovered = 0;
+    try {
+      const c = operatorClient();
+      const pda = new PublicKey(m.marketPda);
+      const lp = await c.fetchLpPosition(pda, ifOperator().publicKey);
+      if (lp && lp.shares && !lp.shares.isZero()) {
+        await c.send.withdrawLiquidity(pda, lp.shares);
+        recovered = Number(m.seedRaw) / 1e6;
+      }
+    } catch (e: any) {
+      console.warn("[MOVES-IF] close: seed withdraw", m.id, e?.message?.split("\n")[0]);
+    }
+    await prisma.ifMarket.update({ where: { id: m.id }, data: { status: "CLOSED", resolvedAt: new Date() } });
+    res.json({ ok: true, recovered });
+  } catch (e: any) {
+    res.status(400).json({ error: e?.message || "Couldn't close that market." });
   }
 });
 

@@ -30,6 +30,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useColors } from "@/hooks/useColors";
 import { useKeyboardHeight } from "@/hooks/useKeyboardHeight";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { useTheme } from "@/context/ThemeContext";
 import { PaymentRoute, RouteIcon } from "@/components/flow/PaymentRoute";
 import { ResultView } from "@/components/flow/ResultView";
@@ -403,6 +404,60 @@ export function Pills<T extends string>({ options, value, onChange }: { options:
         );
       })}
     </ScrollView>
+  );
+}
+
+/** When something is decided: a quick choice, or a date picked on a calendar. */
+export type Deadline = { id: string; date?: Date };
+const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 0);
+
+/** The moment a Deadline stands for. */
+export function deadlineOf(v: Deadline, options: { id: string; ms: number }[]): Date {
+  if (v.id === "custom" && v.date) return endOfDay(v.date);
+  return new Date(Date.now() + (options.find((o) => o.id === v.id)?.ms ?? 24 * 3600e3));
+}
+
+export function DecideBy({ options, value, onChange }: { options: { id: string; label: string; ms: number }[]; value: Deadline; onChange: (v: Deadline) => void }) {
+  const colors = useColors();
+  const { isDark } = useTheme();
+  const [picking, setPicking] = useState(false);
+  const min = new Date(Date.now() + 24 * 3600e3);
+  const max = new Date(Date.now() + 29 * 24 * 3600e3);
+  const picked = value.id === "custom" && value.date ? value.date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) : null;
+  return (
+    <>
+      <Pills
+        options={[...options.map((o) => ({ id: o.id, label: o.label })), { id: "custom", label: picked ?? "Pick a date" }]}
+        value={value.id}
+        onChange={(id) => {
+          if (id === "custom") setPicking(true);
+          else onChange({ id });
+        }}
+      />
+      {picking ? (
+        <View style={Platform.OS === "ios" ? [st.pickBox, { backgroundColor: colors.card }] : undefined}>
+          <DateTimePicker
+            value={value.date ?? min}
+            mode="date"
+            minimumDate={min}
+            maximumDate={max}
+            display={Platform.OS === "ios" ? "inline" : "default"}
+            themeVariant={isDark ? "dark" : "light"}
+            accentColor={colors.primary}
+            onChange={(e, d) => {
+              if (Platform.OS !== "ios") setPicking(false);
+              if (e.type === "dismissed" || !d) return;
+              onChange({ id: "custom", date: d });
+            }}
+          />
+          {Platform.OS === "ios" ? (
+            <Pressable onPress={() => setPicking(false)} style={st.pickDone} hitSlop={8}>
+              <Text style={[st.pickDoneText, { color: colors.primary }]}>Done</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -847,6 +902,9 @@ const st = StyleSheet.create({
   fieldLabel: { fontFamily: MONO, fontSize: 10, letterSpacing: 1.4 },
   fieldAt: { fontSize: 16, fontFamily: "Inter_600SemiBold", marginRight: 1 },
   fieldInput: { flex: 1, fontSize: 16, fontFamily: "Inter_600SemiBold", paddingVertical: 6 },
+  pickBox: { borderRadius: 22, marginTop: 10, padding: 8 },
+  pickDone: { alignSelf: "flex-end", paddingHorizontal: 12, paddingVertical: 8 },
+  pickDoneText: { fontSize: 15, fontFamily: "Inter_700Bold" },
   checkMsg: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
 
   btn: { height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },

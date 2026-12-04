@@ -80,6 +80,14 @@ export function MovesIf() {
     await load()
   }
 
+  const close = async (m: Market) => {
+    setMsg('')
+    const r = await fetch(`${API}/api/admin/moves-if/markets/${m.id}/close`, authed({ method: 'POST' }))
+    const j = await r.json()
+    setMsg(r.ok ? `Closed ${m.eventTitle}: ${m.label}.` : j.error)
+    await load()
+  }
+
   const ended = (m: Market) => new Date(m.endsAt).getTime() < Date.now()
   return (
     <div className="space-y-5">
@@ -110,7 +118,7 @@ export function MovesIf() {
       <Panel title="Markets">
         <div className="px-4 pb-4 space-y-2">
           {markets?.length === 0 ? <p className="text-[13px]" style={{ color: C.dim }}>None yet.</p> : null}
-          {(markets ?? []).map((m) => (
+          {(markets ?? []).filter((m) => m.status !== 'CLOSED').map((m) => (
             <div key={m.id} className="flex flex-wrap items-center gap-3 rounded-lg px-3 py-2.5" style={{ border: `1px solid ${C.line}` }}>
               <div className="flex-1 min-w-[220px]">
                 <div className="text-[13.5px] font-semibold" style={{ color: C.text }}>{m.eventTitle}: {m.label}</div>
@@ -119,8 +127,13 @@ export function MovesIf() {
                 </div>
               </div>
               <div className="text-[12.5px] font-semibold" style={{ color: m.status === 'RESOLVED' ? C.dim : C.lime }}>
-                {m.status === 'RESOLVED' ? `Settled ${m.winningSide === 'yes' ? 'YES' : 'NO'}` : ended(m) ? 'Ended, waiting' : 'Open'}
+                {m.status === 'CLOSED' ? 'Closed' : m.status === 'RESOLVED' ? `Settled ${m.winningSide === 'yes' ? 'YES' : 'NO'}` : ended(m) ? 'Ended, waiting' : 'Open'}
               </div>
+              {m.status === 'OPEN' && m.category !== 'BUSINESS' && !ended(m) ? (
+                <button className={btnCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} onClick={() => close(m)}>
+                  Close
+                </button>
+              ) : null}
               {m.status === 'OPEN' && m.category === 'SPORT' && ended(m) ? (
                 <div className="flex gap-2">
                   <button className={btnCls} style={{ background: C.lime, color: '#0a0a0a' }} onClick={() => resolve(m.id, 'yes')}>It happened</button>

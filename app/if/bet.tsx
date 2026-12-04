@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/useColors";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
-import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, namePasses, useIfFlow, useUserCheck } from "@/components/if/ui";
+import { AmountInput, Body, FieldRow, Group, IfScreen, Label, ListRow, Note, OddsBar, Pills, Rise, Segment, Stat, Steps, namePasses, useIfFlow, useUserCheck, DecideBy, deadlineOf, type Deadline } from "@/components/if/ui";
 import { IfEvent, money, movesIf, pct } from "@/services/moves-if";
 
 const WHEN = [
@@ -30,7 +30,7 @@ export default function NewBet() {
   const [referee, setReferee] = useState("");
   const [condition, setCondition] = useState("");
   const [stake, setStake] = useState("20");
-  const [by, setBy] = useState("1d");
+  const [by, setBy] = useState<Deadline>({ id: "1d" });
   const [quote, setQuote] = useState<{ price: number; winsUsd: number } | null>(null);
   const [slideKey, setSlideKey] = useState(0);
 
@@ -79,12 +79,12 @@ export default function NewBet() {
         ],
       });
     } else {
-      const ms = WHEN.find((w) => w.id === by)!.ms;
+      const deadline = deadlineOf(by, WHEN);
       void flow.start({
         amount: amt,
         to: them,
         dest: { label: "Locked pot", icon: "key" },
-        action: () => movesIf.personalBet({ opponent, referee: referee || undefined, condition: condition.trim(), stake: amt, deadline: new Date(Date.now() + ms) }),
+        action: () => movesIf.personalBet({ opponent, referee: referee || undefined, condition: condition.trim(), stake: amt, deadline }),
         headline: "Call sent",
         sub: `${them} has until it starts to match your ${money(amt)}`,
         rows: [{ icon: "chatbubble-outline", label: "The call", value: condition.trim() }, ...(referee ? [{ icon: "shield-checkmark-outline" as const, label: "Referee", value: `@${referee}` }] : [])],
@@ -134,7 +134,7 @@ export default function NewBet() {
             <FieldRow label="REFEREE, IF YOU DISAGREE (OPTIONAL)" handle placeholder="ada" value={referee} onChangeText={setReferee} check={refCheck} />
           </Group>
           <Label>DECIDED BY</Label>
-          <Pills options={WHEN} value={by} onChange={setBy} />
+          <DecideBy options={WHEN} value={by} onChange={setBy} />
         </>
       )}
 
