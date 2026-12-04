@@ -29,6 +29,7 @@ const EVENTS: IfEvent[] = [
     eventKey: "ars-che",
     title: "Arsenal vs Chelsea",
     category: "POOL",
+    topic: "football",
     endsAt: soon(52),
     closesAt: soon(50),
     pot: 340,
@@ -41,7 +42,7 @@ const EVENTS: IfEvent[] = [
       { marketId: "m3", label: "Chelsea win", yes: 0.24, winningSide: null, status: "OPEN" },
     ],
   },
-  { eventKey: "btc", title: "Bitcoin on Friday", category: "POOL", endsAt: soon(70), closesAt: soon(69), pot: 85, people: 4, source: "Pyth BTC/USD", status: "OPEN", legs: [{ marketId: "m4", label: "Above $100,000", yes: 0.41, winningSide: null, status: "OPEN" }] },
+  { eventKey: "btc", title: "Bitcoin on Friday", category: "POOL", topic: "btc", endsAt: soon(70), closesAt: soon(69), pot: 85, people: 4, source: "Pyth BTC/USD", status: "OPEN", legs: [{ marketId: "m4", label: "Above $100,000", yes: 0.41, winningSide: null, status: "OPEN" }] },
   {
     eventKey: "peg",
     title: "Stablecoin cover, December",

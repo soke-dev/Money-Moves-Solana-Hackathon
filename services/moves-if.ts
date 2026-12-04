@@ -19,6 +19,8 @@ export type IfEvent = {
   category: "SPORT" | "CRYPTO" | "PEG" | "POOL";
   endsAt: string;
   closesAt?: string;
+  /** What it's about, for its logo: football, btc, sol, price or event. */
+  topic?: string;
   pot?: number;
   people?: number;
   source: string;
@@ -58,8 +60,9 @@ export type IfPosition = {
   status: "OPEN" | "CASHED" | "WON" | "LOST" | "COLLECTED";
   endsAt: string;
   address: string | null;
-  /** Pools: the pot right now. */
+  /** Pools: the pot right now, and what it's about. */
   pot?: number | null;
+  topic?: string | null;
 };
 export type IfReward = {
   id: string;

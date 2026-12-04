@@ -11,7 +11,7 @@ import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
 import { Art, Body, HelpButton, IfScreen, Label, MONO, Note, OddsBar, Rise } from "@/components/if/ui";
-import { PlayRow, playItems } from "@/components/if/play";
+import { OpenCallRow, PlayRow, playItems } from "@/components/if/play";
 import { IfEvent, IfMine, isFinished, money, movesIf, pct } from "@/services/moves-if";
 
 
@@ -158,31 +158,13 @@ export default function MovesIfHome() {
         ))}
       </View>
 
-      {/* Part of In play: calls open right now, compact in one row; tap one to back a side */}
+      {/* Part of In play: pools open right now, as rows like the rest */}
       {events.length ? (
-        <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} style={[s.railWrap, { marginTop: 10 }]}>
-            {events.slice(0, 10).map((e) => (
-              <Pressable
-                key={e.eventKey}
-                onPress={() => router.push("/if/bet" as any)}
-                style={({ pressed }) => [s.market, { backgroundColor: colors.card }, pressed && { opacity: 0.7 }]}
-              >
-                <View style={s.marketHead}>
-                  <Text style={[s.marketTitle, { color: colors.foreground }]} numberOfLines={1}>
-                    {e.title}
-                  </Text>
-                  <Text style={[s.marketWhen, { color: colors.mutedForeground }]}>
-                    {e.pot != null ? `Pot $${e.pot.toFixed(0)}` : new Date(e.endsAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}
-                  </Text>
-                </View>
-                <Text style={[s.marketLegs, { color: colors.mutedForeground }]} numberOfLines={1}>
-                  {e.legs.map((l) => `${l.label} ${pct(l.yes)}`).join("  ·  ")}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </>
+        <View style={{ gap: 10, marginTop: 10 }}>
+          {events.slice(0, 5).map((e) => (
+            <OpenCallRow key={e.eventKey} e={e} onPress={() => router.push("/if/bet" as any)} />
+          ))}
+        </View>
       ) : null}
     </IfScreen>
   );

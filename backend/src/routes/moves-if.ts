@@ -298,6 +298,7 @@ router.get("/mine", async (req: Request, res) => {
             endsAt: v?.endsAt ?? m?.endsAt,
             address: v?.address ?? null,
             pot: v?.pot ?? null,
+            topic: v?.topic ?? null,
           };
         }
         let worth: number | null = null;

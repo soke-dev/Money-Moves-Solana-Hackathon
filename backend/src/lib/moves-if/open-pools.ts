@@ -21,6 +21,16 @@ type Row = Awaited<ReturnType<typeof prisma.ifMarket.findFirstOrThrow>>;
 const poolOf = (r: { marketPda: string }) => new PublicKey(r.marketPda.split(":")[0]);
 const outcomeOf = (r: { marketPda: string }) => Number(r.marketPda.split(":")[1]);
 
+/** What a pool is about, for its logo: a match, BTC, SOL, another price, or anything else. */
+const FEED_TOPIC: Record<string, string> = {
+  e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43: "btc",
+  ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d: "sol",
+};
+export function topicOf(r: { pythFeed: string | null; eventTitle: string }): string {
+  if (r.pythFeed) return FEED_TOPIC[r.pythFeed.replace(/^0x/, "")] ?? "price";
+  return /\bvs\.?\b|\bv\b/i.test(r.eventTitle) ? "football" : "event";
+}
+
 async function readPool(pda: PublicKey) {
   const info = await ifConnection().getAccountInfo(pda);
   return info ? P.decodePool(info.data) : null;
@@ -91,6 +101,7 @@ export async function poolEvents() {
       eventKey,
       title: legs[0].eventTitle,
       category: "POOL" as const,
+      topic: topicOf(legs[0]),
       endsAt: legs[0].endsAt,
       closesAt: new Date(pool.closeTs * 1000).toISOString(),
       source: legs[0].source,
@@ -234,5 +245,5 @@ export async function poolPositionView(p: { marketId: string; stakeRaw: bigint; 
   const pot = pool ? pool.totals.reduce((a, b) => a + b, 0n) : 0n;
   const mine = pool ? (pool.totals[outcomeOf(row)] ?? 0n) : 0n;
   const ifRight = p.status === "OPEN" && mine > 0n ? (pot * p.stakeRaw) / mine : p.wonRaw;
-  return { title: `${row.eventTitle}: ${row.label}`, pot: fromRaw(pot), ifRight: fromRaw(ifRight), endsAt: row.endsAt, address: poolOf(row).toBase58() };
+  return { title: `${row.eventTitle}: ${row.label}`, pot: fromRaw(pot), ifRight: fromRaw(ifRight), endsAt: row.endsAt, address: poolOf(row).toBase58(), topic: topicOf(row) };
 }
