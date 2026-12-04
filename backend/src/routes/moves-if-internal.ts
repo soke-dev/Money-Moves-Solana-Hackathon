@@ -7,7 +7,7 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { signedByBusiness } from "./business-links";
 import { ifReady } from "../lib/moves-if/config";
-import { businessEvents, potLimits, faucetToOwner, placePotPick, potView, preparePot, submitPot } from "../lib/moves-if/pots";
+import { businessEvents, editEvent, potLimits, faucetToOwner, placePotPick, potView, preparePot, submitPot } from "../lib/moves-if/pots";
 
 const router = Router();
 router.use(signedByBusiness);
@@ -64,6 +64,24 @@ router.post("/pot/submit", async (req: Request, res: Response) => {
     res.json({ signatures: await submitPot(b.businessId, b.owner, b.prepIds, b.signatures) });
   } catch (e) {
     fail(res, e, "That didn't go through.");
+  }
+});
+
+/** Renames a prediction or its outcomes, before anyone picks. */
+router.post("/pot/edit", async (req: Request, res: Response) => {
+  try {
+    const b = z
+      .object({
+        businessId: z.string().min(3),
+        eventKey: z.string().min(3).max(160),
+        title: z.string().trim().min(3).max(80).optional(),
+        labels: z.array(z.object({ marketId: z.string().min(3), label: z.string().trim().min(1).max(32) })).min(1).max(4).optional(),
+      })
+      .parse(req.body);
+    await editEvent(b.businessId, b.eventKey, b);
+    res.json({ ok: true });
+  } catch (e) {
+    fail(res, e, "Couldn't change that.");
   }
 });
 

@@ -18,7 +18,7 @@ import { useSession } from '@/state/session'
 import { OwnerWalletProvider, WALLET_SIGNING, useOwnerSolanaSigner } from './wallet-live'
 
 type Leg = { marketId: string; label: string; yes: number | null; winningSide: string | null; status: string }
-type Ev = { eventKey: string; title: string; endsAt: string; source: string; status: string; legs: Leg[]; settledBy: 'owner' | 'price'; ended: boolean; minOrderUsd?: number | null; maxPayoutUsd?: number | null }
+type Ev = { eventKey: string; title: string; endsAt: string; source: string; status: string; legs: Leg[]; settledBy: 'owner' | 'price'; ended: boolean; minOrderUsd?: number | null; maxPayoutUsd?: number | null; picks?: number; removed?: boolean }
 type Promo = { active: boolean; eventKey: string | null; spendBps: number }
 type Pred = { paymentRef: string; event: string; pick: string; spent: number; winsIfRight: number; status: string; paid: number; address: string; at: string }
 type Pot = { address: string; vault: string; owner: string; balance: number; owed: number; free: number; maxPerOrder: number; picks: number; spent: number }
@@ -73,6 +73,7 @@ function Open({ data, businessId, reload, initialTab = 'predictions' }: { data: 
   const [tab, setTab] = useState<'predictions' | 'picks' | 'checkout'>(initialTab)
   const [modal, setModal] = useState<null | 'add' | 'take' | 'limit' | 'new'>(null)
   const [settling, setSettling] = useState<Ev | null>(null)
+  const [editing, setEditing] = useState<Ev | null>(null)
 
   /** Prepared by us, signed by the owner's wallet (one signature per step), then sent. */
   const run: Run = async (label, body, done) => {
@@ -95,7 +96,7 @@ function Open({ data, businessId, reload, initialTab = 'predictions' }: { data: 
   }
 
   const events = data.events ?? []
-  const open = events.filter((e) => e.status === 'OPEN' && !e.ended)
+  const open = events.filter((e) => e.status === 'OPEN' && !e.ended && !e.removed)
   const owner = !!data.isOwner
   const pot = data.pot ?? null
   const picks = data.predictions ?? []
@@ -165,7 +166,7 @@ function Open({ data, businessId, reload, initialTab = 'predictions' }: { data: 
           value={tab}
           onChange={setTab}
         />
-        {tab === 'predictions' ? <Predictions events={events} owner={owner} ready={signer.ready} onNew={() => setModal('new')} onSettle={setSettling} /> : null}
+        {tab === 'predictions' ? <Predictions events={events} owner={owner} ready={signer.ready} onNew={() => setModal('new')} onSettle={setSettling} onEdit={setEditing} /> : null}
         {tab === 'picks' ? <Picks preds={picks} /> : null}
         {tab === 'checkout' ? <Checkout promo={data.promo!} open={open} pot={pot} base={base} reload={reload} onNew={owner ? () => setModal('new') : undefined} /> : null}
       </div>
@@ -175,6 +176,18 @@ function Open({ data, businessId, reload, initialTab = 'predictions' }: { data: 
       {modal === 'limit' ? <Limit pot={pot} busy={busy} run={run} onClose={() => setModal(null)} /> : null}
       <NewPrediction open={modal === 'new'} busy={busy} run={run} free={pot?.free ?? 0} onClose={() => setModal(null)} />
       {settling ? <Settle ev={settling} busy={busy} run={run} onClose={() => setSettling(null)} /> : null}
+      {editing ? (
+        <EditPrediction
+          ev={editing}
+          base={base}
+          onClose={() => setEditing(null)}
+          onDone={async (text) => {
+            setEditing(null)
+            setMsg({ text })
+            await reload()
+          }}
+        />
+      ) : null}
     </>
   )
 }
@@ -288,7 +301,7 @@ function PotStrip({ pot, owner, ready, onAdd, onTake, onLimit }: { pot: Pot | nu
 
 /* ─── Predictions ──────────────────────────────────────────────────── */
 
-function Predictions({ events, owner, ready, onNew, onSettle }: { events: Ev[]; owner: boolean; ready: boolean; onNew: () => void; onSettle: (e: Ev) => void }) {
+function Predictions({ events, owner, ready, onNew, onSettle, onEdit }: { events: Ev[]; owner: boolean; ready: boolean; onNew: () => void; onSettle: (e: Ev) => void; onEdit: (e: Ev) => void }) {
   if (events.length === 0) {
     return (
       <Empty
@@ -311,7 +324,7 @@ function Predictions({ events, owner, ready, onNew, onSettle }: { events: Ev[]; 
         const needsOwner = e.settledBy === 'owner' && e.ended && e.status === 'OPEN'
         const max = Math.max(...e.legs.map((l) => l.yes ?? 0), 0.01)
         return (
-          <div key={e.eventKey} className="grid gap-4 px-5 py-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_auto] md:items-center">
+          <div key={e.eventKey} className={cx('grid gap-4 px-5 py-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_auto] md:items-center', e.removed && !needsOwner && 'opacity-60')}>
             <div className="min-w-0">
               <div className="truncate text-[14.5px] font-semibold text-fg">{e.title}</div>
               <div className="mt-0.5 text-[12.5px] text-muted">
@@ -338,7 +351,14 @@ function Predictions({ events, owner, ready, onNew, onSettle }: { events: Ev[]; 
               ))}
             </div>
             <div className="flex items-center gap-2 md:justify-end">
-              {needsOwner && owner ? (
+              {owner && e.status === 'OPEN' && !e.ended ? (
+                <Button size="sm" variant="ghost" onClick={() => onEdit(e)}>
+                  Edit
+                </Button>
+              ) : null}
+              {e.removed && !needsOwner && e.status === 'OPEN' ? (
+                <Badge tone="neutral">Off checkout</Badge>
+              ) : needsOwner && owner ? (
                 <Button variant="primary" size="sm" onClick={() => onSettle(e)} disabled={!ready}>
                   Settle
                 </Button>
@@ -493,12 +513,135 @@ function NewPrediction({ open, busy, run, free, onClose }: { open: boolean; busy
         <Field label="Ends" hint="Up to 30 days from now" required>
           <Input type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} />
         </Field>
-        <Field label="Liquidity per outcome" hint={`Sets how far each pick moves the odds, and comes back when it settles. Uses ${usd(needs)} of your ${usd(free)}.`} required>
+        <Field
+          label="Liquidity per outcome"
+          hint={
+            Number(seed) < 5
+              ? 'At least $5 for each outcome.'
+              : `At least $5. More keeps the odds steady as customers pick. Comes back to your pot when you settle it. Uses ${usd(needs)} of your ${usd(free)}.`
+          }
+          required
+        >
           <Input value={seed} onChange={(e) => setSeed(e.target.value)} inputMode="decimal" />
         </Field>
         <Button variant="primary" full disabled={!ok || !!busy} onClick={create}>
           {busy === 'create' ? 'Signing…' : 'Create prediction'}
         </Button>
+      </div>
+    </Drawer>
+  )
+}
+
+/* ─── Edit or remove ───────────────────────────────────────────────── */
+
+/**
+ * The wording can change until a customer picks. Who sees it and the payout cap
+ * can change any time. Odds, end and liquidity are on chain as made. Removing
+ * takes it off checkout; picks already made still settle and pay as normal.
+ */
+function EditPrediction({ ev, base, onClose, onDone }: { ev: Ev; base: string; onClose: () => void; onDone: (text: string) => Promise<void> }) {
+  const locked = (ev.picks ?? 0) > 0
+  const [title, setTitle] = useState(ev.title)
+  const [labels, setLabels] = useState<Record<string, string>>(Object.fromEntries(ev.legs.map((l) => [l.marketId, l.label])))
+  const [minOrder, setMinOrder] = useState(ev.minOrderUsd ? String(ev.minOrderUsd) : '')
+  const [maxPayout, setMaxPayout] = useState(ev.maxPayoutUsd ? String(ev.maxPayoutUsd) : '')
+  const [busy, setBusy] = useState<null | 'save' | 'remove'>(null)
+  const [confirm, setConfirm] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const settles = ev.settledBy === 'owner'
+
+  const send = async (body: Record<string, unknown>, which: 'save' | 'remove', done: string) => {
+    setErr(null)
+    setBusy(which)
+    try {
+      await api('POST', `${base}/events/edit`, { eventKey: ev.eventKey, ...body })
+      await onDone(done)
+    } catch (e) {
+      setErr(e instanceof ApiError || e instanceof Error ? e.message : 'Couldn’t save that.')
+    } finally {
+      setBusy(null)
+    }
+  }
+  const num = (v: string) => (Number(v) > 0 ? Number(v) : null)
+  const save = () => {
+    const wording = locked
+      ? {}
+      : {
+          ...(title.trim() !== ev.title ? { title: title.trim() } : {}),
+          ...(ev.legs.some((l) => (labels[l.marketId] ?? '').trim() !== l.label) && settles ? { labels: ev.legs.map((l) => ({ marketId: l.marketId, label: (labels[l.marketId] ?? '').trim() })) } : {}),
+        }
+    return send({ ...wording, minOrderUsd: num(minOrder), maxPayoutUsd: num(maxPayout) }, 'save', 'Changes saved.')
+  }
+
+  return (
+    <Drawer open onClose={onClose} title="Edit prediction">
+      <div className="flex flex-col gap-5">
+        {locked ? (
+          <Banner tone="info">
+            {ev.picks === 1 ? 'A customer has' : `${ev.picks} customers have`} picked already, so the title and outcomes stay as they are.
+          </Banner>
+        ) : null}
+        <Field label="Title" required>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} disabled={locked} />
+        </Field>
+        {settles ? (
+          <Field label="Outcomes" required>
+            <div className="flex flex-col gap-2">
+              {ev.legs.map((l) => (
+                <Input key={l.marketId} value={labels[l.marketId] ?? ''} onChange={(e) => setLabels({ ...labels, [l.marketId]: e.target.value })} disabled={locked} />
+              ))}
+            </div>
+          </Field>
+        ) : null}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Show for orders from" hint="In USD. Smaller orders won’t see it.">
+            <Input value={minOrder} onChange={(e) => setMinOrder(e.target.value)} inputMode="decimal" placeholder="0" />
+          </Field>
+          <Field label="Most it pays out in all" hint="In USD. It stops showing when reached.">
+            <Input value={maxPayout} onChange={(e) => setMaxPayout(e.target.value)} inputMode="decimal" placeholder="No limit" />
+          </Field>
+        </div>
+        <p className="text-[12.5px] text-muted">
+          The odds, the end time and the liquidity were set on chain when you made it, so they stay as they are. Ends {when(ev.endsAt)}.
+        </p>
+        {err ? <p className="text-[13px] text-red">{err}</p> : null}
+        <Button variant="primary" full disabled={!!busy || title.trim().length < 3} onClick={save}>
+          {busy === 'save' ? 'Saving…' : 'Save changes'}
+        </Button>
+
+        <div className="border-t border-line pt-5">
+          {ev.removed ? (
+            <>
+              <div className="text-[14px] font-semibold text-fg">Off checkout</div>
+              <p className="mt-1 text-[12.5px] text-muted">Customers don’t see it. Put it back to show it again.</p>
+              <Button className="mt-3" full disabled={!!busy} onClick={() => send({ removed: false }, 'remove', 'It’s back on checkout.')}>
+                {busy === 'remove' ? 'Saving…' : 'Put back on checkout'}
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="text-[14px] font-semibold text-fg">Remove prediction</div>
+              <p className="mt-1 text-[12.5px] text-muted">
+                Customers stop seeing it straight away. Picks already made still pay out. Its liquidity comes back to your pot when it ends
+                {settles ? ' and you settle it' : ' and it settles'}, then it leaves this list.
+              </p>
+              {confirm ? (
+                <div className="mt-3 flex gap-2">
+                  <Button full onClick={() => setConfirm(false)} disabled={!!busy}>
+                    Keep it
+                  </Button>
+                  <Button full variant="danger" disabled={!!busy} onClick={() => send({ removed: true }, 'remove', 'Removed from checkout.')}>
+                    {busy === 'remove' ? 'Removing…' : 'Yes, remove it'}
+                  </Button>
+                </div>
+              ) : (
+                <Button className="mt-3" full variant="danger" onClick={() => setConfirm(true)} disabled={!!busy}>
+                  Remove prediction
+                </Button>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </Drawer>
   )

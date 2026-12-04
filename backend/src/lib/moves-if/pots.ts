@@ -68,10 +68,14 @@ export async function potView(businessId: string, owner: string | null) {
   const rows = await prisma.ifMarket.findMany({ where: { eventKey: { startsWith: `${keyOf(businessId)}:` } }, orderBy: { createdAt: "desc" }, take: 60 });
   const prices: Record<string, number> = {};
   await Promise.all(rows.filter((r) => r.status === "OPEN").map(async (r) => { try { prices[r.id] = marketNow(await fetchMarket(r.marketPda)).yes; } catch {} }));
+  const held = await prisma.ifPosition.groupBy({ by: ["marketId"], where: { kind: "PREDICTION", marketId: { in: rows.map((r) => r.id) } }, _count: { _all: true } });
+  const pickCount = Object.fromEntries(held.map((h) => [h.marketId, h._count._all]));
   const events = eventView(rows, prices).map((e: any) => ({
     ...e,
     settledBy: rows.find((r) => r.eventKey === e.eventKey)?.pythFeed ? "price" : "owner",
     ended: new Date(e.endsAt).getTime() <= Date.now(),
+    // Customers who've picked: once there's one, its wording is fixed.
+    picks: e.legs.reduce((n: number, l: any) => n + (pickCount[l.marketId] ?? 0), 0),
   }));
   const walletRaw = owner ? await balanceRaw(P.ataOf(TEST_USDC_MINT, new PublicKey(owner))) : 0n;
   return {
@@ -93,6 +97,25 @@ export async function potView(businessId: string, owner: string | null) {
     events,
     predictions: await businessPredictions(businessId),
   };
+}
+
+/**
+ * Renames a prediction or its outcomes. Only the wording we show: odds, end
+ * and money are on chain and stay as made. Refused once a customer has picked,
+ * so nobody's pick changes meaning under them.
+ */
+export async function editEvent(businessId: string, eventKey: string, a: { title?: string; labels?: { marketId: string; label: string }[] }) {
+  if (!eventKey.startsWith(`${keyOf(businessId)}:`)) throw new Error("That prediction isn't yours.");
+  const rows = await prisma.ifMarket.findMany({ where: { eventKey }, orderBy: { createdAt: "asc" } });
+  if (!rows.length) throw new Error("That prediction wasn't found.");
+  if (rows.some((r) => r.status !== "OPEN") || rows[0].endsAt.getTime() <= Date.now()) throw new Error("It has ended, so it can't be changed.");
+  const picked = await prisma.ifPosition.count({ where: { kind: "PREDICTION", marketId: { in: rows.map((r) => r.id) } } });
+  if (picked) throw new Error("A customer has already picked, so its wording stays as it is.");
+  const named = new Map((a.labels ?? []).map((l) => [l.marketId, l.label]));
+  if ([...named.keys()].some((id) => !rows.some((r) => r.id === id))) throw new Error("That outcome isn't part of this prediction.");
+  await prisma.$transaction(
+    rows.map((r) => prisma.ifMarket.update({ where: { id: r.id }, data: { ...(a.title ? { eventTitle: a.title } : {}), ...(named.has(r.id) ? { label: named.get(r.id) } : {}) } })),
+  );
 }
 
 /** What one order can get from the pot right now. */

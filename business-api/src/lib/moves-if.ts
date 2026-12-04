@@ -17,10 +17,15 @@ export type IfLeg = { marketId: string; label: string; yes: number | null };
 export type IfEvent = { eventKey: string; title: string; category: string; endsAt: string; source: string; legs: IfLeg[]; committed?: number };
 
 /** Set per prediction when it's made: the smallest order it shows for, and the most it may pay out in all. */
-export type Limits = { minOrderUsd: number | null; maxPayoutUsd: number | null };
+export type Limits = { minOrderUsd: number | null; maxPayoutUsd: number | null; removed?: boolean };
 const LIMITS = (eventKey: string) => `movesif:limits:${eventKey}`;
 export async function saveLimits(eventKey: string, l: Limits, by: string) {
   await prisma.setting.upsert({ where: { key: LIMITS(eventKey) }, create: { key: LIMITS(eventKey), value: l as any, updatedBy: by }, update: { value: l as any, updatedBy: by } });
+}
+/** Changes some of a prediction's settings, keeping the rest. */
+export async function patchLimits(eventKey: string, l: Partial<Limits>, by: string) {
+  const cur = (await limitsFor([eventKey]))[eventKey] ?? { minOrderUsd: null, maxPayoutUsd: null };
+  await saveLimits(eventKey, { ...cur, ...l }, by);
 }
 export async function limitsFor(eventKeys: string[]): Promise<Record<string, Limits>> {
   if (!eventKeys.length) return {};
@@ -86,7 +91,7 @@ export async function offerFor(businessId: string, orderUsd: number) {
   const all = await ifEvents(businessId);
   const limits = await limitsFor(all.events.map((e) => e.eventKey));
   // Shown only for orders at or above its minimum, and while it has payout left under its cap.
-  const fits = (e: IfEvent) => orderUsd >= (limits[e.eventKey]?.minOrderUsd ?? 0) && headroom(e, limits[e.eventKey]) >= 0.05;
+  const fits = (e: IfEvent) => !limits[e.eventKey]?.removed && orderUsd >= (limits[e.eventKey]?.minOrderUsd ?? 0) && headroom(e, limits[e.eventKey]) >= 0.05;
   const ev = (promo.eventKey && all.events.find((e) => e.eventKey === promo.eventKey && fits(e))) || all.events.find(fits);
   if (!ev) return null;
   const left = headroom(ev, limits[ev.eventKey]);
