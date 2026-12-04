@@ -9,9 +9,28 @@
   <p>
     Solana Perps &amp; Prediction Markets Hackathon · Main track · <strong>Consumer: markets inside the apps people already use</strong>
   </p>
+  <p>
+    <a href="https://apps.apple.com/app/id6785696053">App Store</a> ·
+    <a href="https://play.google.com/store/apps/details?id=xyz.usemoneymoves.app">Google Play</a> ·
+    <a href="https://business.usemoneymoves.xyz">Money Moves Business</a> ·
+    <a href="https://docs.usemoneymoves.xyz">Business docs</a> ·
+    <a href="https://usemoneymoves.xyz">Website</a>
+  </p>
 </div>
 
 > **About this repository.** Money Moves is a live product in a private monorepo. This repository is the Moves If part of it, extracted with its full commit history (every commit since the first one on 3 December 2026) and kept at the same paths. The three Solana programs build and deploy from here on their own. The server, dashboard and app files are the Moves If parts of larger Money Moves services: they are here to read and review, and run inside Money Moves.
+
+## Get Money Moves
+
+| | |
+|---|---|
+| **Mobile app (iOS)** | [App Store](https://apps.apple.com/app/id6785696053) |
+| **Mobile app (Android)** | [Google Play](https://play.google.com/store/apps/details?id=xyz.usemoneymoves.app) |
+| **Money Moves Business** | [business.usemoneymoves.xyz](https://business.usemoneymoves.xyz) · [create a business account](https://business.usemoneymoves.xyz/signup) |
+| **Business API docs** | [docs.usemoneymoves.xyz](https://docs.usemoneymoves.xyz) |
+| **Website** | [usemoneymoves.xyz](https://usemoneymoves.xyz) |
+
+Moves If is switched on for a list of testers while it runs on devnet, so a new account will not see it yet. The pitch and technical videos show every flow end to end.
 
 ---
 
