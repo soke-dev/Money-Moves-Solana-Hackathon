@@ -3,7 +3,7 @@
  * time), or a call between friends (a bet vault with a referee).
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/useColors";
 import { SlideToConfirm } from "@/components/flow/SlideToConfirm";
@@ -17,6 +17,55 @@ const WHEN = [
   { id: "1w", label: "In a week", ms: 7 * 24 * 3600e3 },
 ];
 const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** One match or price, compact: title and time, then its sides as chips with their chance. */
+function MarketCard({ e, leg, onPick }: { e: IfEvent; leg: string | null; onPick: (id: string) => void }) {
+  const colors = useColors();
+  return (
+    <View style={[cs.card, { backgroundColor: colors.card }]}>
+      <View style={cs.head}>
+        <Text style={[cs.title, { color: colors.foreground }]} numberOfLines={1}>
+          {e.title}
+        </Text>
+        <Text style={[cs.when, { color: colors.mutedForeground }]}>{when(e.endsAt)}</Text>
+      </View>
+      <View style={cs.chips}>
+        {e.legs.map((l) => {
+          const on = leg === l.marketId;
+          return (
+            <Pressable
+              key={l.marketId}
+              onPress={() => onPick(l.marketId)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              style={[cs.chip, { backgroundColor: on ? colors.primary : colors.background }]}
+            >
+              <Text style={[cs.chipLabel, { color: on ? colors.primaryForeground : colors.foreground }]} numberOfLines={1}>
+                {l.label}
+              </Text>
+              <Text style={[cs.chipPct, { color: on ? colors.primaryForeground : colors.mutedForeground }]}>{pct(l.yes)}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[cs.source, { color: colors.mutedForeground }]} numberOfLines={1}>
+        Settles from {e.source}
+      </Text>
+    </View>
+  );
+}
+
+const cs = StyleSheet.create({
+  card: { borderRadius: 18, padding: 12 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 },
+  title: { flex: 1, fontSize: 15, fontFamily: "Inter_700Bold" },
+  when: { fontSize: 11.5, fontFamily: "Inter_500Medium" },
+  chips: { flexDirection: "row", gap: 6, marginTop: 10 },
+  chip: { flex: 1, minWidth: 0, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 8, alignItems: "center" },
+  chipLabel: { fontSize: 12.5, fontFamily: "Inter_600SemiBold" },
+  chipPct: { fontSize: 12, fontFamily: "Inter_700Bold", marginTop: 2 },
+  source: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 8, paddingHorizontal: 2 },
+});
 
 export default function NewBet() {
   const colors = useColors();
@@ -112,19 +161,14 @@ export default function NewBet() {
         <>
           {events == null ? <Body style={{ marginTop: 20 }}>Finding open calls…</Body> : null}
           {events && events.length === 0 ? <Body style={{ marginTop: 20 }}>Nothing open right now. New matches and price calls land here.</Body> : null}
-          {(events ?? []).map((e, i) => (
-            <Rise i={i} key={e.eventKey}>
-              <Label right={<Text style={{ color: colors.mutedForeground, fontSize: 11.5, fontFamily: "Inter_500Medium" }}>{when(e.endsAt)}</Text>}>{e.title.toUpperCase()}</Label>
-              <Group>
-                {e.legs.map((l) => (
-                  <ListRow key={l.marketId} title={l.label} selected={leg === l.marketId} onPress={() => setLeg(l.marketId)} right={pct(l.yes)} rightSub="chance">
-                    <OddsBar p={l.yes} />
-                  </ListRow>
-                ))}
-              </Group>
-              <Text style={{ color: colors.mutedForeground, fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 8, paddingHorizontal: 4 }}>Settles from {e.source}</Text>
-            </Rise>
-          ))}
+          {events && events.length ? <Label>PICK YOUR SIDE</Label> : null}
+          <View style={{ gap: 10 }}>
+            {(events ?? []).map((e, i) => (
+              <Rise i={i} key={e.eventKey}>
+                <MarketCard e={e} leg={leg} onPick={setLeg} />
+              </Rise>
+            ))}
+          </View>
         </>
       ) : (
         <>
