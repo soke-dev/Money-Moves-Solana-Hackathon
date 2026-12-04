@@ -38,8 +38,8 @@ const actions = [
   z.object({ action: z.literal("deposit"), amountUsd: z.number().min(1).max(5000) }),
   z.object({ action: z.literal("withdraw"), amountUsd: z.number().min(0.01).max(100_000) }),
   z.object({ action: z.literal("limit"), maxPerOrderUsd: z.number().min(0.5).max(500) }),
-  z.object({ action: z.literal("create"), title: z.string().trim().min(3).max(80), endsAt: z.string(), seedUsd: z.number().min(5).max(2000), settle: z.literal("owner"), legs: z.array(z.string().trim().min(1).max(32)).min(1).max(4) }),
-  z.object({ action: z.literal("create"), title: z.string().trim().min(3).max(80), endsAt: z.string(), seedUsd: z.number().min(5).max(2000), settle: z.literal("price"), asset: z.enum(["BTC", "SOL"]), line: z.number().positive(), above: z.boolean() }),
+  z.object({ action: z.literal("create"), title: z.string().trim().min(3).max(80), endsAt: z.string(), seedUsd: z.number().min(5).max(2000), settle: z.literal("owner"), legs: z.array(z.string().trim().min(1).max(32)).min(1).max(4), chances: z.array(z.number().min(1).max(99)).max(4).optional() }),
+  z.object({ action: z.literal("create"), title: z.string().trim().min(3).max(80), endsAt: z.string(), seedUsd: z.number().min(5).max(2000), settle: z.literal("price"), asset: z.enum(["BTC", "SOL"]), line: z.number().positive(), above: z.boolean(), chance: z.number().min(1).max(99).optional() }),
   z.object({ action: z.literal("settle"), marketId: z.string(), yes: z.boolean() }),
 ] as const;
 const action = z.union(actions);
@@ -79,8 +79,8 @@ router.post("/pot/faucet", async (req: Request, res: Response) => {
 /** A customer's pick, once their payment is in. */
 router.post("/predictions", async (req: Request, res: Response) => {
   try {
-    const b = z.object({ businessId: z.string(), paymentRef: z.string(), marketId: z.string(), address, budgetUsd: z.number().min(0.1).max(500) }).parse(req.body);
-    const p = await placePotPick({ businessId: b.businessId, paymentRef: b.paymentRef, marketRowId: b.marketId, address: b.address, budgetUsd: b.budgetUsd });
+    const b = z.object({ businessId: z.string(), paymentRef: z.string(), marketId: z.string(), address, budgetUsd: z.number().min(0.1).max(500), maxWinUsd: z.number().min(0).optional() }).parse(req.body);
+    const p = await placePotPick({ businessId: b.businessId, paymentRef: b.paymentRef, marketRowId: b.marketId, address: b.address, budgetUsd: b.budgetUsd, maxWinUsd: b.maxWinUsd });
     res.json({ ok: true, spent: Number(p.stakeRaw) / 1e6, winsIfRight: Number(p.sharesRaw) / 1e6 });
   } catch (e) {
     fail(res, e, "Couldn't place that prediction.");

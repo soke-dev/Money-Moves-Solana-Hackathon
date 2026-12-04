@@ -46,6 +46,8 @@ export async function openPool(a: {
   source: string;
   pythFeed?: string;
   threshold?: number;
+  /** House money that sets the starting odds: `usd` split across outcomes by `weights`. */
+  seed?: { usd: number; weights: number[] };
 }) {
   if (a.outcomes.length < 2 || a.outcomes.length > 8) throw new Error("Give two to eight outcomes.");
   if (a.pythFeed && a.outcomes.length !== 2) throw new Error("A price pool has two outcomes: at or above, and below.");
@@ -64,7 +66,7 @@ export async function openPool(a: {
       feedHex: a.pythFeed,
     }),
   ]);
-  const rows = [];
+  const rows: Row[] = [];
   for (const [i, label] of a.outcomes.entries()) {
     rows.push(
       await prisma.ifMarket.create({
@@ -82,6 +84,21 @@ export async function openPool(a: {
         },
       }),
     );
+  }
+  // Starting odds: our operator puts the house seed in, split by the weights. It's an
+  // entry like anyone's (paid out or refunded the same way), so the pot opens at those shares.
+  if (a.seed && a.seed.usd > 0) {
+    const total = a.seed.weights.reduce((x, y) => x + Math.max(0, y), 0) || 1;
+    const ixs = [];
+    for (const [i, w] of a.seed.weights.entries()) {
+      const usd = Math.floor((a.seed.usd * Math.max(0, w)) / total * 100) / 100;
+      if (i >= rows.length || usd < 0.1) continue;
+      ixs.push({ i, usd });
+    }
+    for (const { i, usd } of ixs) {
+      await sendAsOperator([P.enterPoolIx({ owner: op, payer: op, pool: pda, outcome: i, amountRaw: toRaw(usd) })]);
+      await prisma.ifPosition.create({ data: { userId: null, ownerAddress: op.toBase58(), marketId: rows[i].id, kind: "POOL", side: "yes", stakeRaw: toRaw(usd), sharesRaw: 0n } });
+    }
   }
   return rows;
 }

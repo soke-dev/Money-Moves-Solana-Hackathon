@@ -9,7 +9,7 @@ import { z } from "zod";
 import { requireMember } from "../middleware/auth";
 import { HttpError } from "../lib/http";
 import { prisma } from "../lib/prisma";
-import { app, getPromo, ifEvents, movesIfAllowed, setPromo } from "../lib/moves-if";
+import { app, getPromo, ifEvents, limitsFor, movesIfAllowed, saveLimits, setPromo } from "../lib/moves-if";
 
 const router = Router({ mergeParams: true });
 
@@ -27,7 +27,11 @@ router.get("/", requireMember(), async (req, res) => {
     getPromo(businessId),
     app<Record<string, unknown>>("GET", `/pot?businessId=${encodeURIComponent(businessId)}${owner ? `&owner=${owner}` : ""}`).catch((e) => ({ error: e instanceof Error ? e.message : "Couldn’t load the pot." })),
   ]);
-  res.json({ allowed: true, network: "devnet", isOwner: req.member!.role === "OWNER" && wallet?.ownerUserId === req.auth!.userId, ownerWallet: owner, promo, ...pot });
+  // Each prediction's limits, set when it was made.
+  const events = Array.isArray((pot as any).events) ? ((pot as any).events as { eventKey: string }[]) : [];
+  const limits = await limitsFor(events.map((e) => e.eventKey));
+  const withLimits = events.map((e) => ({ ...e, minOrderUsd: limits[e.eventKey]?.minOrderUsd ?? null, maxPayoutUsd: limits[e.eventKey]?.maxPayoutUsd ?? null }));
+  res.json({ allowed: true, network: "devnet", isOwner: req.member!.role === "OWNER" && wallet?.ownerUserId === req.auth!.userId, ownerWallet: owner, promo, ...pot, ...(events.length ? { events: withLimits } : {}) });
 });
 
 router.put("/promo", requireMember("OWNER", "ADMIN"), async (req, res) => {
@@ -62,7 +66,13 @@ router.post("/pot/prepare", requireMember("OWNER"), async (req, res) => {
   const owner = await ownerWallet(businessId, req.auth!.userId);
   const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true } });
   try {
-    res.json(await app("POST", "/pot/prepare", { businessId, businessName: business.name, owner, body: req.body }));
+    const out = await app<{ prepIds: string[]; messages: string[]; eventKey?: string }>("POST", "/pot/prepare", { businessId, businessName: business.name, owner, body: req.body });
+    // A new prediction's own limits: the smallest order it shows for, the most it pays out.
+    if (out.eventKey && req.body?.action === "create") {
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+      await saveLimits(out.eventKey, { minOrderUsd: num(req.body.minOrderUsd), maxPayoutUsd: num(req.body.maxPayoutUsd) }, req.auth!.userId);
+    }
+    res.json(out);
   } catch (e) {
     throw new HttpError(400, e instanceof Error ? e.message : "Couldn’t prepare that.");
   }

@@ -34,6 +34,9 @@ export function MovesIf() {
   const [legs, setLegs] = useState('Home win, Draw, Away win')
   const [ends, setEnds] = useState('')
   const [line, setLine] = useState('')
+  // Starting odds for a pool, made real by a house seed: "50, 25, 25" or one % (above the line).
+  const [odds, setOdds] = useState('')
+  const [seed, setSeed] = useState('')
 
   const load = useCallback(async () => {
     const r = await fetch(`${API}/api/admin/moves-if`, authed())
@@ -53,11 +56,14 @@ export function MovesIf() {
     try {
       const endsAt = new Date(ends)
       const key = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${endsAt.toISOString().slice(0, 10)}`
+      const pct = odds.split(',').map((x) => Number(x.trim())).filter((x) => x > 0)
+      const bps = (i: number) => (pct[i] ? Math.min(9900, Math.max(100, Math.round(pct[i] * 100))) : undefined)
+      const seedUsd = Number(seed) > 0 ? Number(seed) : undefined
       const body =
         kind === 'SPORT'
-          ? { eventKey: key, title, category: 'SPORT', endsAt, source: 'Official result', legs: legs.split(',').map((l) => ({ label: l.trim() })).filter((l) => l.label) }
+          ? { eventKey: key, title, category: 'SPORT', endsAt, source: 'Official result', seedUsd, legs: legs.split(',').map((l, i) => ({ label: l.trim(), initialPriceBps: bps(i) })).filter((l) => l.label) }
           : kind === 'CRYPTO'
-            ? { eventKey: key, title, category: 'CRYPTO', endsAt, source: 'Pyth BTC/USD', legs: [{ label: `Above $${Number(line).toLocaleString()}`, threshold: Number(line), pythFeed: PYTH.BTC }] }
+            ? { eventKey: key, title, category: 'CRYPTO', endsAt, source: 'Pyth BTC/USD', seedUsd, legs: [{ label: `Above $${Number(line).toLocaleString()}`, threshold: Number(line), pythFeed: PYTH.BTC, initialPriceBps: bps(0) }] }
             : { eventKey: key, title, category: 'PEG', endsAt, source: 'Pyth price feed', legs: [{ label: 'USDT breaks $0.97', threshold: 0.97, pythFeed: PYTH.USDT, initialPriceBps: 100 }, { label: 'USDC breaks $0.97', threshold: 0.97, pythFeed: PYTH.USDC, initialPriceBps: 100 }] }
       const r = await fetch(`${API}/api/admin/moves-if/events`, authed({ method: 'POST', body: JSON.stringify(body) }))
       const j = await r.json()
@@ -107,6 +113,12 @@ export function MovesIf() {
           <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} placeholder={kind === 'SPORT' ? 'Arsenal vs Chelsea' : kind === 'CRYPTO' ? 'Bitcoin on Friday' : 'Stablecoin cover, December'} value={title} onChange={(e) => setTitle(e.target.value)} />
           {kind === 'SPORT' ? <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={legs} onChange={(e) => setLegs(e.target.value)} placeholder="Arsenal win, Draw, Chelsea win" /> : null}
           {kind === 'CRYPTO' ? <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={line} onChange={(e) => setLine(e.target.value)} placeholder="150000" inputMode="decimal" /> : null}
+          {kind !== 'PEG' ? (
+            <>
+              <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={odds} onChange={(e) => setOdds(e.target.value)} placeholder={kind === 'SPORT' ? 'Starting odds %: 50, 25, 25' : 'Chance it’s above, %: 40'} />
+              <input className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={seed} onChange={(e) => setSeed(e.target.value)} placeholder="House seed, $: 100" inputMode="decimal" />
+            </>
+          ) : null}
           <label className="flex flex-col gap-1 text-[11.5px]" style={{ color: C.dim }}>
             {kind === 'SPORT' ? 'Kick-off (entries close)' : kind === 'CRYPTO' ? 'Price checked at' : 'Covered until'}
             <input type="datetime-local" className={inputCls} style={{ background: C.raise, color: C.text, border: `1px solid ${C.line}` }} value={ends} onChange={(e) => setEnds(e.target.value)} />

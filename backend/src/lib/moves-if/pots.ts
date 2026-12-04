@@ -20,7 +20,7 @@ import bs58 from "bs58";
 import { randomBytes } from "crypto";
 import { prisma } from "../prisma";
 import { PM_AMM_FAUCET, TEST_USDC_MINT, fromRaw, ifConnection, ifOperator, toRaw } from "./config";
-import { fetchMarket, marketNow, eventView } from "./markets";
+import { fetchMarket, marketNow, eventView, quoteBuy } from "./markets";
 import { prepareForUser, sendAsOperator, submitForUser } from "./tx";
 import { pythFeedAccount } from "./pyth";
 import * as P from "./pot-program";
@@ -111,7 +111,13 @@ export async function businessEvents(businessId: string) {
   });
   const prices: Record<string, number> = {};
   await Promise.all(rows.map(async (r) => { try { prices[r.id] = marketNow(await fetchMarket(r.marketPda)).yes; } catch {} }));
-  return eventView(rows, prices);
+  // What customers' picks would be paid if they all came in: checked against each prediction's payout cap.
+  const held = await prisma.ifPosition.findMany({ where: { kind: "PREDICTION", marketId: { in: rows.map((r) => r.id) } }, select: { marketId: true, sharesRaw: true } });
+  return eventView(rows, prices).map((e: any) => {
+    const ids = new Set(e.legs.map((l: any) => l.marketId));
+    const committed = held.filter((h) => ids.has(h.marketId)).reduce((n, h) => n + h.sharesRaw, 0n);
+    return { ...e, committed: fromRaw(committed) };
+  });
 }
 
 export async function businessPredictions(businessId: string) {
@@ -137,19 +143,19 @@ export type PotAction =
   | { action: "deposit"; amountUsd: number }
   | { action: "withdraw"; amountUsd: number }
   | { action: "limit"; maxPerOrderUsd: number }
-  | { action: "create"; title: string; endsAt: string; seedUsd: number; settle: "owner"; legs: string[] }
-  | { action: "create"; title: string; endsAt: string; seedUsd: number; settle: "price"; asset: string; line: number; above: boolean }
+  | { action: "create"; title: string; endsAt: string; seedUsd: number; settle: "owner"; legs: string[]; chances?: number[] }
+  | { action: "create"; title: string; endsAt: string; seedUsd: number; settle: "price"; asset: string; line: number; above: boolean; chance?: number }
   | { action: "settle"; marketId: string; yes: boolean };
 
 /**
  * Builds the transactions for one owner action, part-signed by our operator
  * (fee payer). Returns one message per transaction for the owner's wallet to sign.
  */
-export async function preparePot(businessId: string, businessName: string, owner: string, a: PotAction): Promise<{ prepIds: string[]; messages: string[] }> {
+export async function preparePot(businessId: string, businessName: string, owner: string, a: PotAction): Promise<{ prepIds: string[]; messages: string[]; eventKey?: string }> {
   const ownerKey = new PublicKey(owner);
   const op = ifOperator().publicKey;
   const signer = keyOf(businessId);
-  const out = { prepIds: [] as string[], messages: [] as string[] };
+  const out: { prepIds: string[]; messages: string[]; eventKey?: string } = { prepIds: [], messages: [] };
   const add = async (ixs: TransactionInstruction[], after?: (sig: string) => Promise<unknown>) => {
     const p = await prepareForUser(signer, owner, ixs, after);
     out.prepIds.push(p.prepId);
@@ -185,9 +191,15 @@ export async function preparePot(businessId: string, businessName: string, owner
     if (seedRaw * BigInt(legs.length) > free) throw new Error(`Each outcome needs $${a.seedUsd} from your pot. Top it up first.`);
     const agentLamports = await ifConnection().getBalance(pot.agent);
     const eventKey = `${keyOf(businessId)}:${a.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32)}-${Date.now().toString(36)}`;
+    out.eventKey = eventKey;
     const source = a.settle === "owner" ? `Settled by ${businessName}` : `Settles from Pyth ${a.asset}/USD`;
     // Even split for outcomes the owner settles; price lines start at even odds.
-    const initBps = a.settle === "owner" && legs.length > 1 ? Math.round(10_000 / legs.length) : 5000;
+    // The owner's own starting odds per outcome (1 to 99%); with none, an even split.
+    const evenBps = a.settle === "owner" && legs.length > 1 ? Math.round(10_000 / legs.length) : 5000;
+    const startBps = (i: number) => {
+      const pct = a.settle === "owner" ? a.chances?.[i] : a.chance;
+      return pct != null && pct >= 1 && pct <= 99 ? Math.round(pct * 100) : evenBps;
+    };
     let topUp = BigInt(AGENT_RENT_PER_MARKET * legs.length) - BigInt(agentLamports) + 5_000_000n;
     const base = BigInt(Date.now()) * 1000n + BigInt(randomBytes(2).readUInt16LE() % 900);
     for (const [i, leg] of legs.entries()) {
@@ -205,7 +217,7 @@ export async function preparePot(businessId: string, businessName: string, owner
           businessId,
           marketId,
           endTs: Math.floor(endsAt.getTime() / 1000),
-          initBps,
+          initBps: startBps(i),
           mode: leg.mode,
           above: leg.above,
           thresholdE8: BigInt(Math.round(leg.line * 1e8)),
@@ -266,7 +278,7 @@ export async function faucetToOwner(owner: string): Promise<void> {
 // ── checkout picks ───────────────────────────────────────────────────────────
 
 /** Places a customer's pick from the business's pot. Idempotent per payment. */
-export async function placePotPick(a: { businessId: string; paymentRef: string; marketRowId: string; address: string; budgetUsd: number }) {
+export async function placePotPick(a: { businessId: string; paymentRef: string; marketRowId: string; address: string; budgetUsd: number; maxWinUsd?: number }) {
   const ref = `${a.businessId}:${a.paymentRef}`;
   const existing = await prisma.ifPosition.findFirst({ where: { businessRef: ref } });
   if (existing) return existing;
@@ -276,8 +288,14 @@ export async function placePotPick(a: { businessId: string; paymentRef: string; 
   if (m.status !== "OPEN" || m.endsAt.getTime() < Date.now() + 60_000) throw new Error("That prediction has closed.");
   const pot = await readPot(a.businessId);
   if (!pot) throw new Error("This business hasn't set up its pot.");
-  const raw = [toRaw(a.budgetUsd), pot.maxPerOrder, pot.vaultRaw - pot.reserved].reduce((x, y) => (y < x ? y : x));
+  let raw = [toRaw(a.budgetUsd), pot.maxPerOrder, pot.vaultRaw - pot.reserved].reduce((x, y) => (y < x ? y : x));
   if (raw < toRaw(0.1)) throw new Error("The business's pot is empty.");
+  if (a.maxWinUsd != null) {
+    if (a.maxWinUsd < 0.05) throw new Error("This prediction has paid out all it can.");
+    const q = await quoteBuy(m.marketPda, "yes", fromRaw(raw)).catch(() => null);
+    if (q && q.winsUsd > a.maxWinUsd) raw = (raw * BigInt(Math.floor(a.maxWinUsd * 1e6))) / BigInt(Math.ceil(q.winsUsd * 1e6));
+    if (raw < 10_000n) throw new Error("This prediction has paid out all it can.");
+  }
   const market = new PublicKey(m.marketPda);
   await sendAsOperator([P.placePickIx({ operator: ifOperator().publicKey, businessId: a.businessId, market, orderId: a.paymentRef, customer, amountRaw: raw, minOutRaw: 1n })]);
   const pick = P.decodePick((await ifConnection().getAccountInfo(P.pickPda(pot.pot, P.id32(a.paymentRef))))!.data);

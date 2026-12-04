@@ -18,7 +18,7 @@ import { useSession } from '@/state/session'
 import { OwnerWalletProvider, WALLET_SIGNING, useOwnerSolanaSigner } from './wallet-live'
 
 type Leg = { marketId: string; label: string; yes: number | null; winningSide: string | null; status: string }
-type Ev = { eventKey: string; title: string; endsAt: string; source: string; status: string; legs: Leg[]; settledBy: 'owner' | 'price'; ended: boolean }
+type Ev = { eventKey: string; title: string; endsAt: string; source: string; status: string; legs: Leg[]; settledBy: 'owner' | 'price'; ended: boolean; minOrderUsd?: number | null; maxPayoutUsd?: number | null }
 type Promo = { active: boolean; eventKey: string | null; spendBps: number }
 type Pred = { paymentRef: string; event: string; pick: string; spent: number; winsIfRight: number; status: string; paid: number; address: string; at: string }
 type Pot = { address: string; vault: string; owner: string; balance: number; owed: number; free: number; maxPerOrder: number; picks: number; spent: number }
@@ -316,6 +316,8 @@ function Predictions({ events, owner, ready, onNew, onSettle }: { events: Ev[]; 
               <div className="truncate text-[14.5px] font-semibold text-fg">{e.title}</div>
               <div className="mt-0.5 text-[12.5px] text-muted">
                 {e.source} · {e.status === 'RESOLVED' ? 'Settled' : e.ended ? `Ended ${when(e.endsAt)}` : `Ends ${when(e.endsAt)}`}
+                {e.minOrderUsd ? ` · orders from ${usd(e.minOrderUsd)}` : ''}
+                {e.maxPayoutUsd ? ` · pays out up to ${usd(e.maxPayoutUsd)}` : ''}
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -403,13 +405,27 @@ function NewPrediction({ open, busy, run, free, onClose }: { open: boolean; busy
   const [line, setLine] = useState('')
   const [ends, setEnds] = useState('')
   const [seed, setSeed] = useState('10')
+  const [chances, setChances] = useState('')
+  const [minOrder, setMinOrder] = useState('')
+  const [maxPayout, setMaxPayout] = useState('')
   const outcomes = kind === 'owner' ? legs.split(',').map((l) => l.trim()).filter(Boolean) : ['x']
   const needs = outcomes.length * (Number(seed) || 0)
   const ok = title.trim().length >= 3 && !!ends && Number(seed) >= 5 && (kind === 'owner' ? outcomes.length >= 1 && outcomes.length <= 4 : Number(line) > 0)
 
   const create = async () => {
-    const common = { action: 'create', title, endsAt: new Date(ends).toISOString(), seedUsd: Number(seed) }
-    const body = kind === 'owner' ? { ...common, settle: 'owner', legs: outcomes } : { ...common, settle: 'price', asset, above, line: Number(line) }
+    const pct = chances.split(',').map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 99)
+    const common = {
+      action: 'create',
+      title,
+      endsAt: new Date(ends).toISOString(),
+      seedUsd: Number(seed),
+      ...(Number(minOrder) > 0 ? { minOrderUsd: Number(minOrder) } : {}),
+      ...(Number(maxPayout) > 0 ? { maxPayoutUsd: Number(maxPayout) } : {}),
+    }
+    const body =
+      kind === 'owner'
+        ? { ...common, settle: 'owner', legs: outcomes, ...(pct.length === outcomes.length ? { chances: pct } : {}) }
+        : { ...common, settle: 'price', asset, above, line: Number(line), ...(pct[0] ? { chance: pct[0] } : {}) }
     if (await run('create', body, outcomes.length > 1 ? `Created, with ${outcomes.length} outcomes.` : 'Prediction created.')) {
       setTitle('')
       onClose()
@@ -460,6 +476,20 @@ function NewPrediction({ open, busy, run, free, onClose }: { open: boolean; busy
             </div>
           </div>
         )}
+        <Field
+          label={kind === 'owner' ? 'Starting chance of each, %' : 'Chance it happens, %'}
+          hint={kind === 'owner' ? `In order, like ${outcomes.length === 3 ? '50, 25, 25' : '60, 40'}. Leave empty for an even split. Sets what each pick wins at the start.` : 'Like 40. Leave empty for 50/50.'}
+        >
+          <Input value={chances} onChange={(e) => setChances(e.target.value)} placeholder={kind === 'owner' ? (outcomes.length === 3 ? '50, 25, 25' : '60, 40') : '40'} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Show for orders from" hint="In USD. Smaller orders won’t see it.">
+            <Input value={minOrder} onChange={(e) => setMinOrder(e.target.value)} inputMode="decimal" placeholder="0" />
+          </Field>
+          <Field label="Most it pays out in all" hint="In USD. It stops showing when reached.">
+            <Input value={maxPayout} onChange={(e) => setMaxPayout(e.target.value)} inputMode="decimal" placeholder="No limit" />
+          </Field>
+        </div>
         <Field label="Ends" hint="Up to 30 days from now" required>
           <Input type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} />
         </Field>

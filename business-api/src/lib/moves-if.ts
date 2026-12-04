@@ -14,7 +14,21 @@ import { log } from "./log";
 export type Promo = { active: boolean; eventKey: string | null; spendBps: number };
 export type Pick = { marketId: string; label: string; address: string };
 export type IfLeg = { marketId: string; label: string; yes: number | null };
-export type IfEvent = { eventKey: string; title: string; category: string; endsAt: string; source: string; legs: IfLeg[] };
+export type IfEvent = { eventKey: string; title: string; category: string; endsAt: string; source: string; legs: IfLeg[]; committed?: number };
+
+/** Set per prediction when it's made: the smallest order it shows for, and the most it may pay out in all. */
+export type Limits = { minOrderUsd: number | null; maxPayoutUsd: number | null };
+const LIMITS = (eventKey: string) => `movesif:limits:${eventKey}`;
+export async function saveLimits(eventKey: string, l: Limits, by: string) {
+  await prisma.setting.upsert({ where: { key: LIMITS(eventKey) }, create: { key: LIMITS(eventKey), value: l as any, updatedBy: by }, update: { value: l as any, updatedBy: by } });
+}
+export async function limitsFor(eventKeys: string[]): Promise<Record<string, Limits>> {
+  if (!eventKeys.length) return {};
+  const rows = await prisma.setting.findMany({ where: { key: { in: eventKeys.map(LIMITS) } } });
+  return Object.fromEntries(rows.map((r) => [r.key.slice("movesif:limits:".length), r.value as Limits]));
+}
+/** What's left under a prediction's payout cap (Infinity with none). */
+const headroom = (e: IfEvent, l?: Limits) => (l?.maxPayoutUsd ? l.maxPayoutUsd - (e.committed ?? 0) : Infinity);
 
 const PROMO = (businessId: string) => `movesif:promo:${businessId}`;
 const PICK = (paymentId: string) => `movesif:pick:${paymentId}`;
@@ -70,8 +84,12 @@ export async function offerFor(businessId: string, orderUsd: number) {
   const promo = await getPromo(businessId);
   if (!promo.active) return null;
   const all = await ifEvents(businessId);
-  const ev = (promo.eventKey && all.events.find((e) => e.eventKey === promo.eventKey)) || all.events[0];
+  const limits = await limitsFor(all.events.map((e) => e.eventKey));
+  // Shown only for orders at or above its minimum, and while it has payout left under its cap.
+  const fits = (e: IfEvent) => orderUsd >= (limits[e.eventKey]?.minOrderUsd ?? 0) && headroom(e, limits[e.eventKey]) >= 0.05;
+  const ev = (promo.eventKey && all.events.find((e) => e.eventKey === promo.eventKey && fits(e))) || all.events.find(fits);
   if (!ev) return null;
+  const left = headroom(ev, limits[ev.eventKey]);
   // Grows with the order, never past the pot's limit per order; small orders still get a small pick.
   const budget = Math.max(0, Math.min(Math.max(orderUsd * (promo.spendBps / 10_000), MIN_SPEND), all.maxPerOrder, all.free));
   if (budget < MIN_SPEND) return null;
@@ -81,7 +99,7 @@ export async function offerFor(businessId: string, orderUsd: number) {
     source: ev.source,
     spendUsd: Math.round(budget * 100) / 100,
     // A YES share pays $1; the pm-AMM keeps 2% of each buy.
-    picks: ev.legs.map((l) => ({ marketId: l.marketId, label: l.label, chance: l.yes, winsBack: l.yes ? Math.round(((budget * 0.98) / l.yes) * 100) / 100 : null })),
+    picks: ev.legs.map((l) => ({ marketId: l.marketId, label: l.label, chance: l.yes, winsBack: l.yes ? Math.round(Math.min((budget * 0.98) / l.yes, left) * 100) / 100 : null })),
   };
 }
 
@@ -113,9 +131,14 @@ export async function placePickIfAny(p: Payment): Promise<void> {
   const promo = await getPromo(p.businessId);
   if (!promo.active) return;
   try {
-    const budget = Math.floor(budgetFor(p, promo, await ifEvents(p.businessId)) * 100) / 100;
+    const all = await ifEvents(p.businessId);
+    const budget = Math.floor(budgetFor(p, promo, all) * 100) / 100;
     if (budget < 0.1) return;
-    await app("POST", "/predictions", { businessId: p.businessId, paymentRef: p.ref, marketId: pick.marketId, address: pick.address, budgetUsd: budget });
+    const ev = all.events.find((e) => e.legs.some((l) => l.marketId === pick.marketId));
+    const limits = ev ? await limitsFor([ev.eventKey]) : {};
+    if (ev && p.amountCents / 100 < (limits[ev.eventKey]?.minOrderUsd ?? 0)) return;
+    const left = ev ? headroom(ev, limits[ev.eventKey]) : Infinity;
+    await app("POST", "/predictions", { businessId: p.businessId, paymentRef: p.ref, marketId: pick.marketId, address: pick.address, budgetUsd: budget, ...(Number.isFinite(left) ? { maxWinUsd: Math.max(0, left) } : {}) });
   } catch (e) {
     log.warn("[moves-if] pick not placed", { ref: p.ref, reason: e instanceof Error ? e.message : String(e) });
   }

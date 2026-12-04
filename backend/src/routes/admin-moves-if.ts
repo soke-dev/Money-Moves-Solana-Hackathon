@@ -36,7 +36,7 @@ router.post("/events", async (req: Request, res: Response) => {
         endsAt: z.coerce.date(),
         source: z.string().min(2).max(80),
         legs: z.array(z.object({ label: z.string().min(1).max(40), initialPriceBps: z.number().int().min(100).max(9900).optional(), threshold: z.number().optional(), pythFeed: z.string().optional() })).min(1).max(6),
-        seedUsd: z.number().min(20).max(1000).optional(),
+        seedUsd: z.number().min(0).max(1000).optional(),
         /** Kick-off: entries close. Matches and prices are open pools now. */
         closesAt: z.coerce.date().optional(),
       })
@@ -44,16 +44,19 @@ router.post("/events", async (req: Request, res: Response) => {
     if (b.category !== "PEG") {
       const closesAt = b.closesAt ?? new Date(b.endsAt.getTime() - (b.category === "CRYPTO" ? 10 * 60_000 : 0));
       const endsAt = b.category === "SPORT" && !b.closesAt ? new Date(b.endsAt.getTime() + 2 * 3600_000) : b.endsAt;
+      // Starting odds: each outcome's initialPriceBps, made real by a house seed (seedUsd).
+      const weights = b.category === "CRYPTO" ? [b.legs[0].initialPriceBps ?? 5000, 10_000 - (b.legs[0].initialPriceBps ?? 5000)] : b.legs.map((l) => l.initialPriceBps ?? 0);
+      const seed = b.seedUsd && weights.some((w) => w > 0) ? { usd: b.seedUsd, weights } : undefined;
       const rows =
         b.category === "CRYPTO"
-          ? await openPool({ eventKey: b.eventKey, title: b.title, outcomes: [b.legs[0].label, `Below that`], closesAt, endsAt, source: b.source, pythFeed: b.legs[0].pythFeed, threshold: b.legs[0].threshold })
-          : await openPool({ eventKey: b.eventKey, title: b.title, outcomes: b.legs.map((l) => l.label), closesAt, endsAt, source: b.source });
+          ? await openPool({ eventKey: b.eventKey, title: b.title, outcomes: [b.legs[0].label, `Below that`], closesAt, endsAt, source: b.source, pythFeed: b.legs[0].pythFeed, threshold: b.legs[0].threshold, seed })
+          : await openPool({ eventKey: b.eventKey, title: b.title, outcomes: b.legs.map((l) => l.label), closesAt, endsAt, source: b.source, seed });
       return res.json({ markets: rows.map((m) => ({ id: m.id, label: m.label, marketPda: m.marketPda })) });
     }
     const created = [];
     for (const leg of b.legs) {
       created.push(
-        await openMarket({ eventKey: b.eventKey, eventTitle: b.title, category: b.category, label: leg.label, endsAt: b.endsAt, source: b.source, initialPriceBps: leg.initialPriceBps, seedUsd: b.seedUsd, pythFeed: leg.pythFeed, threshold: leg.threshold }),
+        await openMarket({ eventKey: b.eventKey, eventTitle: b.title, category: b.category, label: leg.label, endsAt: b.endsAt, source: b.source, initialPriceBps: leg.initialPriceBps, seedUsd: b.seedUsd && b.seedUsd >= 20 ? b.seedUsd : undefined, pythFeed: leg.pythFeed, threshold: leg.threshold }),
       );
     }
     res.json({ markets: created.map((m) => ({ id: m.id, label: m.label, marketPda: m.marketPda })) });
