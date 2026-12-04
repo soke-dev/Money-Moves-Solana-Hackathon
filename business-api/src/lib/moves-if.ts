@@ -53,8 +53,10 @@ export async function setPromo(businessId: string, p: Partial<Promo>, by: string
 }
 
 /** What one order can spend on the customer's pick: the owner's share, within the pot's limit. */
+/** The least a pick spends: a small order still gets one. */
+const MIN_SPEND = 0.1;
 function budgetFor(p: Payment, promo: Promo, ev: Events): number {
-  const want = (p.amountCents / 100) * (promo.spendBps / 10_000);
+  const want = Math.max((p.amountCents / 100) * (promo.spendBps / 10_000), MIN_SPEND);
   return Math.max(0, Math.min(want, ev.maxPerOrder, ev.free));
 }
 
@@ -70,8 +72,9 @@ export async function offerFor(businessId: string, orderUsd: number) {
   const all = await ifEvents(businessId);
   const ev = (promo.eventKey && all.events.find((e) => e.eventKey === promo.eventKey)) || all.events[0];
   if (!ev) return null;
-  const budget = Math.max(0, Math.min(orderUsd * (promo.spendBps / 10_000), all.maxPerOrder, all.free));
-  if (budget < 0.1) return null;
+  // Grows with the order, never past the pot's limit per order; small orders still get a small pick.
+  const budget = Math.max(0, Math.min(Math.max(orderUsd * (promo.spendBps / 10_000), MIN_SPEND), all.maxPerOrder, all.free));
+  if (budget < MIN_SPEND) return null;
   return {
     title: ev.title,
     endsAt: ev.endsAt,
