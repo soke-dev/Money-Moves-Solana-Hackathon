@@ -91,6 +91,7 @@ export default function MovesIfHome() {
               <MaterialCommunityIcons name="faucet" size={22} color={colors.background} />
             </Pressable>
           </View>
+          <Text style={{ fontSize: 12.5, lineHeight: 17, fontFamily: "Inter_500Medium", color: colors.mutedForeground, marginTop: 2 }}>Practice money, for testing</Text>
           <View style={[s.stats, { borderTopColor: colors.border }]}>
             {[
               { k: "In play", v: String(live.length) },

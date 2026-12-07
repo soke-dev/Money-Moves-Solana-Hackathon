@@ -252,7 +252,7 @@ function PotStrip({ pot, owner, ready, onAdd, onTake, onLimit }: { pot: Pot | nu
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-end justify-between gap-4 px-5 pb-4 pt-5">
         <div>
-          <div className="text-[13px] text-muted">Pot balance</div>
+          <div className="text-[13px] text-muted">Pot balance · practice money, for testing</div>
           <div className="display mt-1 text-[34px] font-semibold leading-none tabular-nums text-fg">{usd(pot?.balance ?? 0)}</div>
           <div className="mt-2 text-[12.5px] text-muted">
             {usd(pot?.free ?? 0)} free to use

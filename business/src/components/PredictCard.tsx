@@ -283,6 +283,7 @@ export function PredictCard({ slug, amountUsd, token, merchant }: { slug: string
               : `Pick what happens and get cashback if you’re right. Free, paid by ${merchant}.`}
           </span>
         </div>
+        <div className="mt-1.5 pl-5 text-[11px] leading-snug text-muted">Cashback is paid in test USDC while this is being tested.</div>
       </div>
     </section>
   )

@@ -163,6 +163,7 @@ export default function Cover() {
             <View style={{ flex: 1 }}>
               <Text style={[s.heroBalK, { color: colors.mutedForeground }]}>Balance</Text>
               <Text style={[s.heroBal, { color: colors.foreground }]}>{bal == null ? "…" : money(bal)}</Text>
+              <Text style={{ fontSize: 12, lineHeight: 16, fontFamily: "Inter_500Medium", color: colors.mutedForeground, marginTop: 2 }}>Practice money, for testing</Text>
             </View>
             {/* Refill to $200 */}
             <Pressable
